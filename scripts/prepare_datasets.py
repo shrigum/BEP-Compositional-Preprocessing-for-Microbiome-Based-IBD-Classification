@@ -101,9 +101,9 @@ def prepare_franzosa():
     print(f"  Classes: {meta['Study.Group'].value_counts().to_dict()}")
 
 
-def prepare_ye():
+def prepare_sun():
     tax = pd.read_csv(
-        DATA / "yexianingyue" / "mpa4_species.profile",
+        DATA / "gmcommondiseases" / "mpa4_species.profile",
         sep="\t", index_col=0
     )
     print(f"  Loaded taxonomy: {tax.shape[0]} features x {tax.shape[1]} samples")
@@ -114,7 +114,7 @@ def prepare_ye():
     print(f"  Species-level filter: {before} -> {len(tax)} features")
 
     meta = pd.read_csv(
-        DATA / "yexianingyue" / "sample.group",
+        DATA / "gmcommondiseases" / "sample.group",
         sep="\t", usecols=["Sample", "group"]
     ).set_index("Sample")
     print(f"  Loaded metadata: {len(meta)} rows")
@@ -136,9 +136,9 @@ def prepare_ye():
     meta = meta.loc[common]
     print(f"  Intersect taxonomy/metadata: {before_tax_cols} tax cols, {before_meta_rows} meta rows -> {len(common)} common samples")
 
-    tax.to_csv(DATA / "yexianingyue" / "ye_species.csv")
+    tax.to_csv(DATA / "gmcommondiseases" / "sun_species.csv")
     meta.rename(columns={"group": "diagnosis"}).to_csv(
-        DATA / "yexianingyue" / "ye_labels.csv"
+        DATA / "gmcommondiseases" / "sun_labels.csv"
     )
     print(f"  Saved: {tax.shape[1]} samples, {tax.shape[0]} species")
     print(f"  Classes: {meta['group'].value_counts().to_dict()}")
@@ -149,6 +149,6 @@ if __name__ == "__main__":
     prepare_hmp2()
     print("\n=== Franzosa IBD 2019 ===")
     prepare_franzosa()
-    print("\n=== Ye et al. ===")
-    prepare_ye()
+    print("\n=== Sun et al. (GM common diseases) ===")
+    prepare_sun()
     print("\nDone.")

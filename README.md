@@ -36,7 +36,7 @@ Download:
 
 Place in: `data/hmp2/`
 
-### 2. Ye et al. - GM common diseases
+### 2. Sun et al. - GM common diseases
 
 Source: https://github.com/yexianingyue/GM_common_diseases
 
@@ -44,7 +44,7 @@ Download from `data/` folder:
 - `mpa4_species.profile`
 - `sample.group`
 
-Place in: `data/yexianingyue/`
+Place in: `data/gmcommondiseases/`
 
 ### 3. Franzosa IBD 2019
 
@@ -69,7 +69,7 @@ python scripts/prepare_datasets.py
 Output:
 - `data/hmp2/hmp2_species.csv` + `hmp2_labels.csv`
 - `data/franzosa_ibd_2019/franzosa_species.csv` + `franzosa_labels.csv`
-- `data/yexianingyue/ye_species.csv` + `ye_labels.csv`
+- `data/gmcommondiseases/sun_species.csv` + `sun_labels.csv`
 
 ### Step 2 - Compute dataset statistics
 
@@ -89,4 +89,4 @@ Output:
 |---|---|---|---|---|---|---|
 | HMP2 | 1,638 | 578 | 91.3% | 750 | 459 | 429 |
 | Franzosa IBD 2019 | 220 | 55,882* | 85.3% | 88 | 76 | 56 |
-| Ye et al. | 2,131 | 2,557 | 95.0% | 87 | 25 | 2,172 |
+| Sun et al. | 2,131 | 2,557 | 95.0% | 87 | 25 | 2,172 |

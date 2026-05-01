@@ -21,9 +21,9 @@ def load_franzosa():
     return tax, labels
 
 
-def load_ye():
-    tax = pd.read_csv(DATA / "yexianingyue" / "ye_species.csv", index_col=0)
-    labels = pd.read_csv(DATA / "yexianingyue" / "ye_labels.csv", index_col=0)["diagnosis"]
+def load_sun():
+    tax = pd.read_csv(DATA / "gmcommondiseases" / "sun_species.csv", index_col=0)
+    labels = pd.read_csv(DATA / "gmcommondiseases" / "sun_labels.csv", index_col=0)["diagnosis"]
     return tax, labels
 
 
@@ -53,7 +53,7 @@ def main():
     datasets = [
         ("HMP2",                        load_hmp2),
         ("Franzosa_IBD_2019",           load_franzosa),
-        ("Ye_et_al_GM_common_diseases", load_ye),
+        ("Sun_et_al_GM_common_diseases", load_sun),
     ]
 
     results = []
