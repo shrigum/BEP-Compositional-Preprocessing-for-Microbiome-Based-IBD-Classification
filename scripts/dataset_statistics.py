@@ -10,28 +10,28 @@ DOCS.mkdir(exist_ok=True)
 
 
 def load_hmp2():
-    tax = pd.read_csv(DATA / "hmp2" / "hmp2_species.csv", index_col=0)
+    tax = pd.read_csv(DATA / "hmp2" / "hmp2_species.csv", index_col=0).T
     labels = pd.read_csv(DATA / "hmp2" / "hmp2_labels.csv", index_col=0)["diagnosis"]
     return tax, labels
 
 
 def load_franzosa():
-    tax = pd.read_csv(DATA / "franzosa_ibd_2019" / "franzosa_species.csv", index_col=0)
+    tax = pd.read_csv(DATA / "franzosa_ibd_2019" / "franzosa_species.csv", index_col=0).T
     labels = pd.read_csv(DATA / "franzosa_ibd_2019" / "franzosa_labels.csv", index_col=0)["diagnosis"]
     return tax, labels
 
 
 def load_sun():
-    tax = pd.read_csv(DATA / "gmcommondiseases" / "sun_species.csv", index_col=0)
+    tax = pd.read_csv(DATA / "gmcommondiseases" / "sun_species.csv", index_col=0).T
     labels = pd.read_csv(DATA / "gmcommondiseases" / "sun_labels.csv", index_col=0)["diagnosis"]
     return tax, labels
 
 
 def compute_stats(tax: pd.DataFrame, labels: pd.Series, name: str) -> dict:
-    n_features = tax.shape[0]
     n_samples = len(labels)
-    sparsity = (tax == 0).values.sum() / (n_features * tax.shape[1])
-    depth_per_sample = tax.sum(axis=0)
+    n_features = tax.shape[1]
+    sparsity = (tax == 0).values.sum() / (n_samples * n_features)
+    depth_per_sample = tax.sum(axis=1)
 
     class_dist = labels.value_counts().to_dict()
     # keep CD/UC/nonIBD in the same order across all datasets
