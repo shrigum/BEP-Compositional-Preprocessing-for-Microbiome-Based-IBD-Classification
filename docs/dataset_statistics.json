@@ -23,7 +23,7 @@
   },
   {
     "dataset": "Sun_et_al_GM_common_diseases",
-    "n_samples": 2131,
+    "n_samples": 2284,
     "n_features": 2557,
     "sparsity_pct": 94.99,
     "mean_depth": 99.72,

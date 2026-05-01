@@ -128,6 +128,11 @@ def prepare_sun():
     # unify the three healthy labels into one
     meta["group"] = meta["group"].replace({"Control": "nonIBD", "Health": "nonIBD", "Healthy": "nonIBD"})
 
+    # drop duplicate sample ids before intersection — some samples appear twice in the metadata
+    before_dedup = len(meta)
+    meta = meta[~meta.index.duplicated(keep="first")]
+    print(f"  Dedup metadata: {before_dedup} -> {len(meta)} rows")
+
     # only keep samples that appear in both files
     before_tax_cols = tax.shape[1]
     before_meta_rows = len(meta)

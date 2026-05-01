@@ -28,8 +28,9 @@ def load_sun():
 
 
 def compute_stats(tax: pd.DataFrame, labels: pd.Series, name: str) -> dict:
-    n_features, n_samples = tax.shape
-    sparsity = (tax == 0).values.sum() / tax.size
+    n_features = tax.shape[0]
+    n_samples = len(labels)
+    sparsity = (tax == 0).values.sum() / (n_features * tax.shape[1])
     depth_per_sample = tax.sum(axis=0)
 
     class_dist = labels.value_counts().to_dict()
