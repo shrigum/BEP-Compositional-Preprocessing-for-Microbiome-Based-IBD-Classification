@@ -19,7 +19,7 @@ data/      Raw and cleaned datasets (not tracked by git - see Data section below
 Python 3.11+. Install dependencies with:
 
 ```bash
-pip install pandas numpy
+pip install -r requirements.txt
 ```
 
 ## Data
@@ -83,10 +83,30 @@ Output:
 - `docs/dataset_statistics.csv`
 - `docs/dataset_statistics.json`
 
+### Step 3 - Run evaluation
+
+Runs the full benchmark interactively. Prompts to select datasets, classifiers, and preprocessing variants, then runs nested cross-validation and prints results.
+
+```bash
+python scripts/evaluate.py
+```
+
+Classifiers: dummy (majority baseline), random forest, elastic net logistic regression.
+
+Preprocessing variants: raw counts, TSS (total sum scaling).
+
+Cross-validation: outer 5-fold `StratifiedGroupKFold` for evaluation, inner 5-fold `StratifiedGroupKFold` for elastic net hyperparameter tuning (`C` grid: 0.01, 0.1, 1, 10, 100). Folds are split at the subject level to prevent data leakage from repeated measures (HMP2 has multiple samples per patient).
+
+Metrics: macro F1 (primary), balanced accuracy, per-class F1 (CD, UC, nonIBD).
+
+Output (saved on confirmation):
+- `docs/results/results_per_fold_<timestamp>.csv`
+- `docs/results/results_aggregated_<timestamp>.csv`
+
 ## Datasets summary
 
-| Dataset | Samples | Species | Sparsity | CD | UC | nonIBD |
-|---|---|---|---|---|---|---|
-| HMP2 | 1,638 | 578 | 91.3% | 750 | 459 | 429 |
-| Franzosa IBD 2019 | 220 | 55,882* | 85.3% | 88 | 76 | 56 |
-| Sun et al. | 2,131 | 2,557 | 95.0% | 87 | 25 | 2,172 |
+| Dataset | Samples | Subjects | Species | Sparsity | CD | UC | nonIBD |
+|---|---|---|---|---|---|---|---|
+| HMP2 | 1,626 | 130 | 124 | 91.3% | 750 | 459 | 429 |
+| Franzosa IBD 2019 | 220 | 220 | 17,433 | 85.3% | 88 | 76 | 56 |
+| Sun et al. | 2,125 | 2,125 | 302 | 95.0% | 87 | 25 | 2,172 |
