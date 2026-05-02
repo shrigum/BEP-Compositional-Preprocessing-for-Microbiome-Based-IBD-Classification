@@ -45,6 +45,19 @@ def prepare_hmp2():
     meta = meta[meta["sample_id"].isin(common)].set_index("sample_id")[["diagnosis"]]
     print(f"  Intersect taxonomy/metadata: {before_tax_cols} tax cols, {before_meta_rows} meta rows -> {len(common)} common samples")
 
+    # drop features present in fewer than 10% of samples
+    before_prev = tax.shape[0]
+    prevalent = (tax > 0).mean(axis=1) >= 0.1
+    tax = tax[prevalent]
+    print(f"  Prevalence filter (>=10%): {before_prev} -> {tax.shape[0]} features")
+
+    # drop samples with no detected species after filtering (likely failed sequencing runs)
+    before_zero = tax.shape[1]
+    nonzero_samples = tax.columns[tax.sum(axis=0) > 0]
+    tax = tax[nonzero_samples]
+    meta = meta.loc[nonzero_samples]
+    print(f"  Zero-sum filter: {before_zero} -> {tax.shape[1]} samples")
+
     tax.to_csv(DATA / "hmp2" / "hmp2_species.csv")
     meta.to_csv(DATA / "hmp2" / "hmp2_labels.csv")
     print(f"  Saved: {tax.shape[1]} samples, {tax.shape[0]} species")
@@ -93,11 +106,24 @@ def prepare_franzosa():
     tax_samples = tax_samples * 100
     print(f"  Scaled 0-1 -> 0-100 for consistency with other datasets")
 
+    # drop features present in fewer than 10% of samples (tax_samples is samples x features here)
+    before_prev = tax_samples.shape[1]
+    prevalent = (tax_samples > 0).mean(axis=0) >= 0.1
+    tax_samples = tax_samples.loc[:, prevalent]
+    print(f"  Prevalence filter (>=10%): {before_prev} -> {tax_samples.shape[1]} features")
+
+    # drop samples with no detected species after filtering (likely failed sequencing runs)
+    before_zero = tax_samples.shape[0]
+    nonzero_samples = tax_samples.index[tax_samples.sum(axis=1) > 0]
+    tax_samples = tax_samples.loc[nonzero_samples]
+    meta = meta.loc[nonzero_samples]
+    print(f"  Zero-sum filter: {before_zero} -> {tax_samples.shape[0]} samples")
+
     tax_samples.T.to_csv(DATA / "franzosa_ibd_2019" / "franzosa_species.csv")
     meta.rename(columns={"Study.Group": "diagnosis"}).to_csv(
         DATA / "franzosa_ibd_2019" / "franzosa_labels.csv"
     )
-    print(f"  Saved: {len(common)} samples, {len(species_cols)} species")
+    print(f"  Saved: {tax_samples.shape[0]} samples, {tax_samples.shape[1]} species")
     print(f"  Classes: {meta['Study.Group'].value_counts().to_dict()}")
 
 
@@ -128,7 +154,7 @@ def prepare_sun():
     # unify the three healthy labels into one
     meta["group"] = meta["group"].replace({"Control": "nonIBD", "Health": "nonIBD", "Healthy": "nonIBD"})
 
-    # drop duplicate sample ids before intersection — some samples appear twice in the metadata
+    # drop duplicate sample ids before intersection. some samples appear twice in the metadata
     before_dedup = len(meta)
     meta = meta[~meta.index.duplicated(keep="first")]
     print(f"  Dedup metadata: {before_dedup} -> {len(meta)} rows")
@@ -140,6 +166,19 @@ def prepare_sun():
     tax = tax[common]
     meta = meta.loc[common]
     print(f"  Intersect taxonomy/metadata: {before_tax_cols} tax cols, {before_meta_rows} meta rows -> {len(common)} common samples")
+
+    # drop features present in fewer than 10% of samples
+    before_prev = tax.shape[0]
+    prevalent = (tax > 0).mean(axis=1) >= 0.1
+    tax = tax[prevalent]
+    print(f"  Prevalence filter (>=10%): {before_prev} -> {tax.shape[0]} features")
+
+    # drop samples with no detected species after filtering (likely failed sequencing runs)
+    before_zero = tax.shape[1]
+    nonzero_samples = tax.columns[tax.sum(axis=0) > 0]
+    tax = tax[nonzero_samples]
+    meta = meta.loc[nonzero_samples]
+    print(f"  Zero-sum filter: {before_zero} -> {tax.shape[1]} samples")
 
     tax.to_csv(DATA / "gmcommondiseases" / "sun_species.csv")
     meta.rename(columns={"group": "diagnosis"}).to_csv(
