@@ -12,19 +12,35 @@ DOCS.mkdir(exist_ok=True)
 def load_hmp2():
     tax = pd.read_csv(DATA / "hmp2" / "hmp2_species.csv", index_col=0).T
     labels = pd.read_csv(DATA / "hmp2" / "hmp2_labels.csv", index_col=0)["diagnosis"]
-    return tax, labels
+    # map sample ids to participant ids for subject-level CV grouping
+    # sample index format: "CSM5FZ3N_P_profile", external id in metadata: "CSM5FZ3N_P"
+    meta = pd.read_csv(
+        DATA / "hmp2" / "hmp2_metadata_2018-08-20 (1).csv", low_memory=False
+    )
+    mgx = meta[meta["data_type"] == "metagenomics"][["External ID", "Participant ID"]].dropna()
+    ext_to_subject = mgx.set_index("External ID")["Participant ID"].to_dict()
+    external_ids = tax.index.str.replace("_profile$", "", regex=True)
+    groups = external_ids.map(ext_to_subject)
+    # fall back to sample id for any unmatched rows
+    groups = groups.where(groups.notna(), other=pd.Series(tax.index.tolist(), index=tax.index))
+    groups.index = tax.index
+    return tax, labels, groups
 
 
 def load_franzosa():
     tax = pd.read_csv(DATA / "franzosa_ibd_2019" / "franzosa_species.csv", index_col=0).T
     labels = pd.read_csv(DATA / "franzosa_ibd_2019" / "franzosa_labels.csv", index_col=0)["diagnosis"]
-    return tax, labels
+    # one sample per subject, groups equal sample ids
+    groups = pd.Series(tax.index, index=tax.index)
+    return tax, labels, groups
 
 
 def load_sun():
     tax = pd.read_csv(DATA / "gmcommondiseases" / "sun_species.csv", index_col=0).T
     labels = pd.read_csv(DATA / "gmcommondiseases" / "sun_labels.csv", index_col=0)["diagnosis"]
-    return tax, labels
+    # one sample per subject, groups equal sample ids
+    groups = pd.Series(tax.index, index=tax.index)
+    return tax, labels, groups
 
 
 def compute_stats(tax: pd.DataFrame, labels: pd.Series, name: str) -> dict:
@@ -60,7 +76,7 @@ def main():
     results = []
     for name, loader in datasets:
         print(f"Loading {name}...")
-        tax, labels = loader()
+        tax, labels, _ = loader()
         results.append(compute_stats(tax, labels, name))
 
     print("\n" + "=" * 60)
