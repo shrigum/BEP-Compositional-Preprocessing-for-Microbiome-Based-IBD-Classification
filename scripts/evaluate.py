@@ -10,7 +10,7 @@ from sklearn.dummy import DummyClassifier
 from sklearn.ensemble import RandomForestClassifier
 from sklearn.linear_model import LogisticRegression
 from sklearn.model_selection import StratifiedGroupKFold, GridSearchCV
-from sklearn.metrics import f1_score, balanced_accuracy_score
+from sklearn.metrics import f1_score
 from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import FunctionTransformer
 
@@ -41,7 +41,7 @@ CLASSIFIERS = [
             ),
             param_grid={"C": [0.01, 0.1, 1, 10, 100]},
             cv=_inner_cv,
-            scoring="balanced_accuracy",
+            scoring="f1_macro",
             n_jobs=-1,
             refit=True,
         ),
@@ -108,7 +108,6 @@ def evaluate_dataset(
                     "preprocessing": preprocessing_name,
                     "fold": fold,
                     "macro_f1": round(f1_score(y_test, y_pred, average="macro", zero_division=0), 4),
-                    "balanced_accuracy": round(balanced_accuracy_score(y_test, y_pred), 4),
                     "f1_CD": round(per_class_f1[0], 4),
                     "f1_UC": round(per_class_f1[1], 4),
                     "f1_nonIBD": round(per_class_f1[2], 4),
@@ -121,7 +120,7 @@ def evaluate_dataset(
 
 
 def aggregate(df: pd.DataFrame) -> pd.DataFrame:
-    metrics = ["macro_f1", "balanced_accuracy", "f1_CD", "f1_UC", "f1_nonIBD"]
+    metrics = ["macro_f1", "f1_CD", "f1_UC", "f1_nonIBD"]
     agg = (
         df.groupby(["dataset", "classifier", "preprocessing"])[metrics]
         .agg(["mean", "std"])
