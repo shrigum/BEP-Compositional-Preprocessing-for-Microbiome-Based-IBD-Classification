@@ -1,0 +1,8 @@
+services:
+  benchmark:
+    build: .
+    volumes:
+      - ./data:/app/data
+      - ./docs:/app/docs
+    stdin_open: true
+    tty: true

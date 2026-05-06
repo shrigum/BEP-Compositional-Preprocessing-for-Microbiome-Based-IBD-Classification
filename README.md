@@ -16,10 +16,28 @@ data/      Raw and cleaned datasets (not tracked by git - see Data section below
 
 ## Requirements
 
-Python 3.11+. Install dependencies with:
+Docker and Docker Desktop. All dependencies are managed inside the container.
+
+### Commands
 
 ```bash
-pip install -r requirements.txt
+make build    # build the Docker image
+make test     # run the test suite
+make run      # run evaluate.py interactively
+make prepare  # run prepare_datasets.py
+make stats    # run dataset_statistics.py
+```
+
+On Windows, install `make` via:
+```powershell
+winget install GnuWin32.Make
+```
+
+Alternatively, run the raw Docker commands directly:
+```bash
+docker compose build
+docker compose run --rm benchmark python -m pytest tests/
+docker compose run --rm benchmark
 ```
 
 ## Data
@@ -97,7 +115,7 @@ Preprocessing variants: raw counts, TSS (total sum scaling).
 
 Cross-validation: outer 5-fold `StratifiedGroupKFold` for evaluation, inner 5-fold `StratifiedGroupKFold` for elastic net hyperparameter tuning (`C` grid: 0.01, 0.1, 1, 10, 100). Folds are split at the subject level to prevent data leakage from repeated measures (HMP2 has multiple samples per patient).
 
-Metrics: macro F1 (primary), balanced accuracy, per-class F1 (CD, UC, nonIBD).
+Metrics: macro F1 (primary), per-class F1 (CD, UC, nonIBD).
 
 Output (saved on confirmation):
 - `docs/results/results_per_fold_<timestamp>.csv`
