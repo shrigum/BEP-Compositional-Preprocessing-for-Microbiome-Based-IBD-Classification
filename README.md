@@ -29,11 +29,13 @@ make stats    # run dataset_statistics.py
 ```
 
 On Windows, install `make` via:
+
 ```powershell
 winget install GnuWin32.Make
 ```
 
 Alternatively, run the raw Docker commands directly:
+
 ```bash
 docker compose build
 docker compose run --rm benchmark python -m pytest tests/
@@ -46,9 +48,10 @@ Data is not committed to this repository. Download the three datasets manually a
 
 ### 1. HMP2 (IBDMDB)
 
-Source: https://ibdmdb.org/ - Results page, HMP2 Metagenomics (MGX), week 2018.18, Merged Table tab.
+Source: [https://ibdmdb.org/](https://ibdmdb.org/) - Results page, HMP2 Metagenomics (MGX), week 2018.18, Merged Table tab.
 
 Download:
+
 - `taxonomic_profiles_3.tsv.gz` → extract and rename to `hmp2_mgx_taxonomy.tsv`
 - `HMP2 Metadata` button → save as `hmp2_metadata_2018-08-20 (1).csv`
 
@@ -56,9 +59,10 @@ Place in: `data/hmp2/`
 
 ### 2. Sun et al. - GM common diseases
 
-Source: https://github.com/yexianingyue/GM_common_diseases
+Source: [https://github.com/yexianingyue/GM_common_diseases](https://github.com/yexianingyue/GM_common_diseases)
 
 Download from `data/` folder:
+
 - `mpa4_species.profile`
 - `sample.group`
 
@@ -66,9 +70,10 @@ Place in: `data/gmcommondiseases/`
 
 ### 3. Franzosa IBD 2019
 
-Source: https://github.com/borenstein-lab/microbiome-metabolome-curated-data - folder `data/processed_data/FRANZOSA_IBD_2019/`
+Source: [https://github.com/borenstein-lab/microbiome-metabolome-curated-data](https://github.com/borenstein-lab/microbiome-metabolome-curated-data) - folder `data/processed_data/FRANZOSA_IBD_2019/`
 
 Download:
+
 - `species.tsv`
 - `metadata.tsv`
 
@@ -85,6 +90,7 @@ python scripts/prepare_datasets.py
 ```
 
 Output:
+
 - `data/hmp2/hmp2_species.csv` + `hmp2_labels.csv`
 - `data/franzosa_ibd_2019/franzosa_species.csv` + `franzosa_labels.csv`
 - `data/gmcommondiseases/sun_species.csv` + `sun_labels.csv`
@@ -98,6 +104,7 @@ python scripts/dataset_statistics.py
 ```
 
 Output:
+
 - `docs/dataset_statistics.csv`
 - `docs/dataset_statistics.json`
 
@@ -118,13 +125,14 @@ Cross-validation: outer 5-fold `StratifiedGroupKFold` for evaluation, inner 5-fo
 Metrics: macro F1 (primary), per-class F1 (CD, UC, nonIBD).
 
 Output (saved on confirmation):
+
 - `docs/results/results_per_fold_<timestamp>.csv`
 - `docs/results/results_aggregated_<timestamp>.csv`
 
 ## Datasets summary
 
-| Dataset | Samples | Subjects | Species | Sparsity | CD | UC | nonIBD |
-|---|---|---|---|---|---|---|---|
-| HMP2 | 1,626 | 130 | 124 | 91.3% | 750 | 459 | 429 |
-| Franzosa IBD 2019 | 220 | 220 | 17,433 | 85.3% | 88 | 76 | 56 |
-| Sun et al. | 2,125 | 2,125 | 302 | 95.0% | 87 | 25 | 2,172 |
+| Dataset           | Samples | Subjects | Species | Sparsity | CD  | UC  | nonIBD |
+| ----------------- | ------- | -------- | ------- | -------- | --- | --- | ------ |
+| HMP2              | 1,626   | 130      | 124     | 91.3%    | 750 | 459 | 429    |
+| Franzosa IBD 2019 | 220     | 220      | 17,433  | 85.3%    | 88  | 76  | 56     |
+| Sun et al.        | 2,125   | 2,125    | 302     | 95.0%    | 87  | 25  | 2,172  |
