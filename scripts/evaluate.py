@@ -160,10 +160,18 @@ def main():
 
     all_rows = []
     for dataset_name, loader in tqdm(selected_datasets, desc="Datasets", unit="dataset"):
-        tax, labels, groups = loader()
+        try:
+            tax, labels, groups = loader()
+        except FileNotFoundError as e:
+            print(f"\nSkipping {dataset_name}: {e}")
+            continue
         for clf_name, clf in selected_classifiers:
             rows = evaluate_dataset(dataset_name, tax, labels, groups, clf_name, clf, selected_preprocessing)
             all_rows.extend(rows)
+
+    if not all_rows:
+        print("\nNo datasets available. Nothing to evaluate.")
+        return
 
     per_fold_df = pd.DataFrame(all_rows)
     agg_df = aggregate(per_fold_df)

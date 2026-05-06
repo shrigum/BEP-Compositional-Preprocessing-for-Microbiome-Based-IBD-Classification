@@ -53,7 +53,7 @@ Source: [https://ibdmdb.org/](https://ibdmdb.org/) - Results page, HMP2 Metageno
 Download:
 
 - `taxonomic_profiles_3.tsv.gz` → extract and rename to `hmp2_mgx_taxonomy.tsv`
-- `HMP2 Metadata` button → save as `hmp2_metadata_2018-08-20 (1).csv`
+- `HMP2 Metadata` button → save as `hmp2_metadata_2018-08-20.csv`
 
 Place in: `data/hmp2/`
 

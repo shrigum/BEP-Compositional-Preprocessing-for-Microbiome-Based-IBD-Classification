@@ -8,15 +8,29 @@ DATA = ROOT / "data"
 DOCS = ROOT / "docs"
 DOCS.mkdir(exist_ok=True)
 
+PREPARE_HINT = "Run `make prepare` first (and download the raw data per the README)."
+
+
+def _require_files(*paths: Path, hint: str = PREPARE_HINT) -> None:
+    missing = [p for p in paths if not p.exists()]
+    if missing:
+        msg = "missing required file(s):\n" + "\n".join(f"    - {p.relative_to(ROOT)}" for p in missing)
+        if hint:
+            msg += f"\n  {hint}"
+        raise FileNotFoundError(msg)
+
 
 def load_hmp2():
-    tax = pd.read_csv(DATA / "hmp2" / "hmp2_species.csv", index_col=0).T
-    labels = pd.read_csv(DATA / "hmp2" / "hmp2_labels.csv", index_col=0)["diagnosis"]
+    tax_path = DATA / "hmp2" / "hmp2_species.csv"
+    labels_path = DATA / "hmp2" / "hmp2_labels.csv"
+    meta_path = DATA / "hmp2" / "hmp2_metadata_2018-08-20.csv"
+    _require_files(tax_path, labels_path, meta_path)
+
+    tax = pd.read_csv(tax_path, index_col=0).T
+    labels = pd.read_csv(labels_path, index_col=0)["diagnosis"]
     # map sample ids to participant ids for subject-level CV grouping
     # sample index format: "CSM5FZ3N_P_profile", external id in metadata: "CSM5FZ3N_P"
-    meta = pd.read_csv(
-        DATA / "hmp2" / "hmp2_metadata_2018-08-20 (1).csv", low_memory=False
-    )
+    meta = pd.read_csv(meta_path, low_memory=False)
     mgx = meta[meta["data_type"] == "metagenomics"][["External ID", "Participant ID"]].dropna()
     ext_to_subject = mgx.set_index("External ID")["Participant ID"].to_dict()
     external_ids = tax.index.str.replace("_profile$", "", regex=True)
@@ -28,16 +42,24 @@ def load_hmp2():
 
 
 def load_franzosa():
-    tax = pd.read_csv(DATA / "franzosa_ibd_2019" / "franzosa_species.csv", index_col=0).T
-    labels = pd.read_csv(DATA / "franzosa_ibd_2019" / "franzosa_labels.csv", index_col=0)["diagnosis"]
+    tax_path = DATA / "franzosa_ibd_2019" / "franzosa_species.csv"
+    labels_path = DATA / "franzosa_ibd_2019" / "franzosa_labels.csv"
+    _require_files(tax_path, labels_path)
+
+    tax = pd.read_csv(tax_path, index_col=0).T
+    labels = pd.read_csv(labels_path, index_col=0)["diagnosis"]
     # one sample per subject, groups equal sample ids
     groups = pd.Series(tax.index, index=tax.index)
     return tax, labels, groups
 
 
 def load_sun():
-    tax = pd.read_csv(DATA / "gmcommondiseases" / "sun_species.csv", index_col=0).T
-    labels = pd.read_csv(DATA / "gmcommondiseases" / "sun_labels.csv", index_col=0)["diagnosis"]
+    tax_path = DATA / "gmcommondiseases" / "sun_species.csv"
+    labels_path = DATA / "gmcommondiseases" / "sun_labels.csv"
+    _require_files(tax_path, labels_path)
+
+    tax = pd.read_csv(tax_path, index_col=0).T
+    labels = pd.read_csv(labels_path, index_col=0)["diagnosis"]
     # one sample per subject, groups equal sample ids
     groups = pd.Series(tax.index, index=tax.index)
     return tax, labels, groups
@@ -76,8 +98,16 @@ def main():
     results = []
     for name, loader in datasets:
         print(f"Loading {name}...")
-        tax, labels, _ = loader()
+        try:
+            tax, labels, _ = loader()
+        except FileNotFoundError as e:
+            print(f"  Skipping {name}: {e}")
+            continue
         results.append(compute_stats(tax, labels, name))
+
+    if not results:
+        print("\nNo datasets available. Nothing to compute.")
+        return
 
     print("\n" + "=" * 60)
     for r in results:

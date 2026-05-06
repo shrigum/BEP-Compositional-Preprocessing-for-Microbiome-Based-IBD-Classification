@@ -5,11 +5,21 @@ ROOT = Path(__file__).parent.parent
 DATA = ROOT / "data"
 
 
+def _require_files(*paths: Path, hint: str = "") -> None:
+    missing = [p for p in paths if not p.exists()]
+    if missing:
+        msg = "missing required file(s):\n" + "\n".join(f"    - {p.relative_to(ROOT)}" for p in missing)
+        if hint:
+            msg += f"\n  {hint}"
+        raise FileNotFoundError(msg)
+
+
 def prepare_hmp2():
-    tax = pd.read_csv(
-        DATA / "hmp2" / "hmp2_mgx_taxonomy.tsv",
-        sep="\t", index_col=0
-    )
+    tax_path = DATA / "hmp2" / "hmp2_mgx_taxonomy.tsv"
+    meta_path = DATA / "hmp2" / "hmp2_metadata_2018-08-20.csv"
+    _require_files(tax_path, meta_path, hint="See README 'Data > 1. HMP2' for download instructions.")
+
+    tax = pd.read_csv(tax_path, sep="\t", index_col=0)
     print(f"  Loaded taxonomy: {tax.shape[0]} features x {tax.shape[1]} samples")
 
     # drop everything that isn't a species row (genus, family, strain, etc.)
@@ -18,7 +28,7 @@ def prepare_hmp2():
     print(f"  Species-level filter: {before} -> {len(tax)} features")
 
     meta = pd.read_csv(
-        DATA / "hmp2" / "hmp2_metadata_2018-08-20 (1).csv",
+        meta_path,
         usecols=["External ID", "data_type", "diagnosis"],
         dtype=str
     )
@@ -65,10 +75,11 @@ def prepare_hmp2():
 
 
 def prepare_franzosa():
-    tax_samples = pd.read_csv(
-        DATA / "franzosa_ibd_2019" / "species.tsv",
-        sep="\t", index_col=0
-    )
+    tax_path = DATA / "franzosa_ibd_2019" / "species.tsv"
+    meta_path = DATA / "franzosa_ibd_2019" / "metadata.tsv"
+    _require_files(tax_path, meta_path, hint="See README 'Data > 3. Franzosa IBD 2019' for download instructions.")
+
+    tax_samples = pd.read_csv(tax_path, sep="\t", index_col=0)
     print(f"  Loaded taxonomy: {tax_samples.shape[0]} samples x {tax_samples.shape[1]} features")
 
     # columns are full lineage strings. keep only those that reach species level
@@ -81,7 +92,7 @@ def prepare_franzosa():
     tax_samples.columns = [c.split(";s__")[-1] for c in tax_samples.columns]
 
     meta = pd.read_csv(
-        DATA / "franzosa_ibd_2019" / "metadata.tsv",
+        meta_path,
         sep="\t", usecols=["Sample", "Study.Group"]
     ).set_index("Sample")
     print(f"  Loaded metadata: {len(meta)} rows")
@@ -128,10 +139,11 @@ def prepare_franzosa():
 
 
 def prepare_sun():
-    tax = pd.read_csv(
-        DATA / "gmcommondiseases" / "mpa4_species.profile",
-        sep="\t", index_col=0
-    )
+    tax_path = DATA / "gmcommondiseases" / "mpa4_species.profile"
+    meta_path = DATA / "gmcommondiseases" / "sample.group"
+    _require_files(tax_path, meta_path, hint="See README 'Data > 2. Sun et al.' for download instructions.")
+
+    tax = pd.read_csv(tax_path, sep="\t", index_col=0)
     print(f"  Loaded taxonomy: {tax.shape[0]} features x {tax.shape[1]} samples")
 
     # rows starting with s__ are species; anything else is a higher-level grouping
@@ -140,7 +152,7 @@ def prepare_sun():
     print(f"  Species-level filter: {before} -> {len(tax)} features")
 
     meta = pd.read_csv(
-        DATA / "gmcommondiseases" / "sample.group",
+        meta_path,
         sep="\t", usecols=["Sample", "group"]
     ).set_index("Sample")
     print(f"  Loaded metadata: {len(meta)} rows")
@@ -189,10 +201,20 @@ def prepare_sun():
 
 
 if __name__ == "__main__":
-    print("=== HMP2 ===")
-    prepare_hmp2()
-    print("\n=== Franzosa IBD 2019 ===")
-    prepare_franzosa()
-    print("\n=== Sun et al. (GM common diseases) ===")
-    prepare_sun()
-    print("\nDone.")
+    datasets = [
+        ("HMP2", prepare_hmp2),
+        ("Franzosa IBD 2019", prepare_franzosa),
+        ("Sun et al. (GM common diseases)", prepare_sun),
+    ]
+    skipped = []
+    for name, fn in datasets:
+        print(f"\n=== {name} ===")
+        try:
+            fn()
+        except FileNotFoundError as e:
+            print(f"  Skipping {name}: {e}")
+            skipped.append(name)
+    if skipped:
+        print(f"\nDone (skipped: {', '.join(skipped)}).")
+    else:
+        print("\nDone.")
