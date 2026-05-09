@@ -1,4 +1,4 @@
 dataset,n_samples,n_features,sparsity_pct,mean_depth,std_depth,n_CD,n_UC,n_nonIBD
-HMP2,1638,578,91.33,99.33,8.17,750,459,429
-Franzosa_IBD_2019,220,55882,85.34,100.0,0.0,88,76,56
-Sun_et_al_GM_common_diseases,2131,2557,94.99,99.72,5.3,87,25,2019
+HMP2,1626,164,71.57,97.2,7.59,747,452,427
+Franzosa_IBD_2019,220,27166,72.09,99.94,0.1,88,76,56
+Sun_et_al_GM_common_diseases,2125,425,72.37,95.51,7.97,87,25,2013

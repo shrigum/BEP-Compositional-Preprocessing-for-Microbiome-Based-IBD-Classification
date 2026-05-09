@@ -55,11 +55,11 @@ def prepare_hmp2():
     meta = meta[meta["sample_id"].isin(common)].set_index("sample_id")[["diagnosis"]]
     print(f"  Intersect taxonomy/metadata: {before_tax_cols} tax cols, {before_meta_rows} meta rows -> {len(common)} common samples")
 
-    # drop features present in fewer than 10% of samples
+    # drop features present in fewer than 5% of samples
     before_prev = tax.shape[0]
-    prevalent = (tax > 0).mean(axis=1) >= 0.1
+    prevalent = (tax > 0).mean(axis=1) >= 0.05
     tax = tax[prevalent]
-    print(f"  Prevalence filter (>=10%): {before_prev} -> {tax.shape[0]} features")
+    print(f"  Prevalence filter (>=5%): {before_prev} -> {tax.shape[0]} features")
 
     # drop samples with no detected species after filtering (likely failed sequencing runs)
     before_zero = tax.shape[1]
@@ -117,11 +117,11 @@ def prepare_franzosa():
     tax_samples = tax_samples * 100
     print(f"  Scaled 0-1 -> 0-100 for consistency with other datasets")
 
-    # drop features present in fewer than 10% of samples (tax_samples is samples x features here)
+    # drop features present in fewer than 5% of samples (tax_samples is samples x features here)
     before_prev = tax_samples.shape[1]
-    prevalent = (tax_samples > 0).mean(axis=0) >= 0.1
+    prevalent = (tax_samples > 0).mean(axis=0) >= 0.05
     tax_samples = tax_samples.loc[:, prevalent]
-    print(f"  Prevalence filter (>=10%): {before_prev} -> {tax_samples.shape[1]} features")
+    print(f"  Prevalence filter (>=5%): {before_prev} -> {tax_samples.shape[1]} features")
 
     # drop samples with no detected species after filtering (likely failed sequencing runs)
     before_zero = tax_samples.shape[0]
@@ -179,11 +179,11 @@ def prepare_sun():
     meta = meta.loc[common]
     print(f"  Intersect taxonomy/metadata: {before_tax_cols} tax cols, {before_meta_rows} meta rows -> {len(common)} common samples")
 
-    # drop features present in fewer than 10% of samples
+    # drop features present in fewer than 5% of samples
     before_prev = tax.shape[0]
-    prevalent = (tax > 0).mean(axis=1) >= 0.1
+    prevalent = (tax > 0).mean(axis=1) >= 0.05
     tax = tax[prevalent]
-    print(f"  Prevalence filter (>=10%): {before_prev} -> {tax.shape[0]} features")
+    print(f"  Prevalence filter (>=5%): {before_prev} -> {tax.shape[0]} features")
 
     # drop samples with no detected species after filtering (likely failed sequencing runs)
     before_zero = tax.shape[1]

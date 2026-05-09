@@ -1,4 +1,5 @@
 import sys
+import json
 import numpy as np
 import pandas as pd
 from pathlib import Path
@@ -10,28 +11,38 @@ from sklearn.dummy import DummyClassifier
 from sklearn.ensemble import RandomForestClassifier
 from sklearn.linear_model import LogisticRegression
 from sklearn.model_selection import StratifiedGroupKFold, GridSearchCV
-from sklearn.metrics import f1_score
+from sklearn.metrics import f1_score, confusion_matrix
 from sklearn.pipeline import Pipeline
-from sklearn.preprocessing import FunctionTransformer
+from sklearn.preprocessing import FunctionTransformer, StandardScaler
 
 ROOT = Path(__file__).parent.parent
 sys.path.insert(0, str(ROOT / "scripts"))
 
 from dataset_statistics import load_hmp2, load_franzosa, load_sun
-from preprocessing import tss
+from preprocessing import tss, clr, ilr, tss_log, arcsine_sqrt, alr
 
 DOCS = ROOT / "docs"
 RESULTS = DOCS / "results"
-CLASSES = ["CD", "UC", "nonIBD"]
+CLASSES_3 = ["CD", "UC", "nonIBD"]
+CLASSES_2 = ["IBD", "nonIBD"]
 N_FOLDS = 5
 RANDOM_STATE = 42
 
-# inner 5-fold CV tunes C for elastic net
 _inner_cv = StratifiedGroupKFold(n_splits=5)
 
 CLASSIFIERS = [
     ("dummy", DummyClassifier(strategy="most_frequent", random_state=RANDOM_STATE)),
-    ("random_forest", RandomForestClassifier(n_estimators=100, random_state=RANDOM_STATE, n_jobs=-1)),
+    (
+        "random_forest",
+        GridSearchCV(
+            RandomForestClassifier(random_state=RANDOM_STATE, n_jobs=-1),
+            param_grid={"n_estimators": [100, 300, 500]},
+            cv=_inner_cv,
+            scoring="f1_macro",
+            n_jobs=-1,
+            refit=True,
+        ),
+    ),
     (
         "elastic_net",
         GridSearchCV(
@@ -39,7 +50,7 @@ CLASSIFIERS = [
                 solver="saga", l1_ratio=0.5,
                 max_iter=10000, random_state=RANDOM_STATE,
             ),
-            param_grid={"C": [0.01, 0.1, 1, 10, 100]},
+            param_grid={"C": [1, 10, 100]},
             cv=_inner_cv,
             scoring="f1_macro",
             n_jobs=-1,
@@ -56,6 +67,12 @@ def build_pipeline(preprocessing_steps: list, clf) -> Pipeline:
 PREPROCESSING_VARIANTS: dict[str, list] = {
     "raw": [],
     "tss": [("tss", FunctionTransformer(tss))],
+    "tss_log": [("tss_log", FunctionTransformer(tss_log))],
+    "clr": [("clr", FunctionTransformer(clr))],
+    "ilr": [("ilr", FunctionTransformer(ilr))],
+    "alr": [("alr", FunctionTransformer(alr))],
+    "arcsine_sqrt": [("arcsine_sqrt", FunctionTransformer(arcsine_sqrt))],
+    "zscore": [("zscore", StandardScaler())],
 }
 
 
@@ -67,15 +84,26 @@ def evaluate_dataset(
     clf_name: str,
     clf,
     selected_preprocessing: list[str],
-) -> list[dict]:
+    binary: bool = False,
+) -> tuple[list[dict], list[dict]]:
     X = tax.values
-    y = labels.values
+    y_raw = labels.values
     g = groups.values
-    label_encoder = {c: i for i, c in enumerate(CLASSES)}
+
+    if binary:
+        classes = CLASSES_2
+        y = np.array(["IBD" if c in ("CD", "UC") else "nonIBD" for c in y_raw])
+    else:
+        classes = CLASSES_3
+        y = y_raw
+
+    label_encoder = {c: i for i, c in enumerate(classes)}
     y_enc = np.array([label_encoder[c] for c in y])
+    n_classes = len(classes)
 
     outer_cv = StratifiedGroupKFold(n_splits=N_FOLDS)
     rows = []
+    audit_entries = []
 
     variants = {k: v for k, v in PREPROCESSING_VARIANTS.items() if k in selected_preprocessing}
     total = len(variants) * N_FOLDS
@@ -87,40 +115,77 @@ def evaluate_dataset(
                 y_train, y_test = y_enc[train_idx], y_enc[test_idx]
                 g_train = g[train_idx]
 
-                # pass groups to inner CV so GridSearchCV respects subject boundaries
                 fit_params = {}
-                if clf_name == "elastic_net":
+                if clf_name in ("elastic_net", "random_forest"):
                     fit_params["clf__groups"] = g_train
 
                 pipe.fit(X_train, y_train, **fit_params)
                 y_pred = pipe.predict(X_test)
 
-                if clf_name == "elastic_net":
-                    best_C = pipe.named_steps["clf"].best_params_["C"]
-                    pbar.set_postfix(best_C=best_C)
+                inner_cv_results = None
+                best_params = {}
+                if clf_name in ("elastic_net", "random_forest"):
+                    gs = pipe.named_steps["clf"]
+                    best_params = gs.best_params_
+                    pbar.set_postfix(**best_params)
+                    cv_df = pd.DataFrame(gs.cv_results_)
+                    inner_cv_results = [
+                        {
+                            "params": r["params"],
+                            "mean_test_score": round(r["mean_test_score"], 6),
+                            "std_test_score": round(r["std_test_score"], 6),
+                            "rank": int(r["rank_test_score"]),
+                        }
+                        for _, r in cv_df[["params", "mean_test_score", "std_test_score", "rank_test_score"]].iterrows()
+                    ]
+                    tqdm.write(f"\n  [{name}/{clf_name}/fold {fold}] inner CV results:")
+                    for r in inner_cv_results:
+                        tqdm.write(f"    {r['params']}  mean_f1={r['mean_test_score']:.4f} +/- {r['std_test_score']:.4f}  rank={r['rank']}")
                 pbar.update(1)
 
-                per_class_f1 = f1_score(y_test, y_pred, labels=[0, 1, 2], average=None, zero_division=0)
+                label_indices = list(range(n_classes))
+                per_class_f1 = f1_score(y_test, y_pred, labels=label_indices, average=None, zero_division=0)
+                cm = confusion_matrix(y_test, y_pred, labels=label_indices)
+                macro_f1 = round(f1_score(y_test, y_pred, average="macro", zero_division=0), 4)
 
                 row = {
                     "dataset": name,
                     "classifier": clf_name,
                     "preprocessing": preprocessing_name,
                     "fold": fold,
-                    "macro_f1": round(f1_score(y_test, y_pred, average="macro", zero_division=0), 4),
-                    "f1_CD": round(per_class_f1[0], 4),
-                    "f1_UC": round(per_class_f1[1], 4),
-                    "f1_nonIBD": round(per_class_f1[2], 4),
+                    "macro_f1": macro_f1,
                 }
-                if clf_name == "elastic_net":
-                    row["best_C"] = best_C
+                for i, cls in enumerate(classes):
+                    row[f"f1_{cls}"] = round(per_class_f1[i], 4)
+                for k, v in best_params.items():
+                    row[f"best_{k}"] = v
                 rows.append(row)
 
-    return rows
+                audit_entries.append({
+                    "dataset": name,
+                    "classifier": clf_name,
+                    "preprocessing": preprocessing_name,
+                    "fold": fold,
+                    "split": {
+                        "n_train": int(len(train_idx)),
+                        "n_test": int(len(test_idx)),
+                        "train_class_counts": {classes[i]: int((y_enc[train_idx] == i).sum()) for i in range(n_classes)},
+                        "test_class_counts": {classes[i]: int((y_enc[test_idx] == i).sum()) for i in range(n_classes)},
+                    },
+                    "best_params": best_params,
+                    "inner_cv_results": inner_cv_results,
+                    "metrics": {"macro_f1": macro_f1, **{f"f1_{classes[i]}": round(per_class_f1[i], 4) for i in range(n_classes)}},
+                    "confusion_matrix": {
+                        "labels": classes,
+                        "matrix": cm.tolist(),
+                    },
+                })
+
+    return rows, audit_entries
 
 
 def aggregate(df: pd.DataFrame) -> pd.DataFrame:
-    metrics = ["macro_f1", "f1_CD", "f1_UC", "f1_nonIBD"]
+    metrics = [c for c in df.columns if c == "macro_f1" or c.startswith("f1_")]
     agg = (
         df.groupby(["dataset", "classifier", "preprocessing"])[metrics]
         .agg(["mean", "std"])
@@ -151,14 +216,22 @@ def main():
         choices=[questionary.Choice(k, checked=True) for k in PREPROCESSING_VARIANTS],
     ).ask()
 
-    if not selected_dataset_names or not selected_clf_names or not selected_preprocessing:
+    classification_mode = questionary.select(
+        "Classification mode:",
+        choices=["3-class (CD / UC / nonIBD)", "binary (IBD vs nonIBD)"],
+    ).ask()
+
+    if not selected_dataset_names or not selected_clf_names or not selected_preprocessing or not classification_mode:
         print("Nothing selected, exiting.")
         return
+
+    binary = classification_mode.startswith("binary")
 
     selected_datasets = [(n, l) for n, l in datasets if n in selected_dataset_names]
     selected_classifiers = [(n, c) for n, c in CLASSIFIERS if n in selected_clf_names]
 
     all_rows = []
+    all_audit = []
     for dataset_name, loader in tqdm(selected_datasets, desc="Datasets", unit="dataset"):
         try:
             tax, labels, groups = loader()
@@ -166,8 +239,9 @@ def main():
             print(f"\nSkipping {dataset_name}: {e}")
             continue
         for clf_name, clf in selected_classifiers:
-            rows = evaluate_dataset(dataset_name, tax, labels, groups, clf_name, clf, selected_preprocessing)
+            rows, audit_entries = evaluate_dataset(dataset_name, tax, labels, groups, clf_name, clf, selected_preprocessing, binary=binary)
             all_rows.extend(rows)
+            all_audit.extend(audit_entries)
 
     if not all_rows:
         print("\nNo datasets available. Nothing to evaluate.")
@@ -180,16 +254,18 @@ def main():
     print(agg_df.to_string(index=False))
     print("=" * 70)
 
-    if "best_C" in per_fold_df.columns:
-        c_summary = (
-            per_fold_df.dropna(subset=["best_C"])
-            .groupby(["dataset", "preprocessing"])["best_C"]
-            .agg(list)
-            .reset_index()
-        )
-        print("\nElastic net best C per fold:")
-        for _, row in c_summary.iterrows():
-            print(f"  {row['dataset']} / {row['preprocessing']}: {row['best_C']}")
+    best_cols = [c for c in per_fold_df.columns if c.startswith("best_")]
+    if best_cols:
+        for col in best_cols:
+            summary = (
+                per_fold_df.dropna(subset=[col])
+                .groupby(["dataset", "classifier", "preprocessing"])[col]
+                .agg(list)
+                .reset_index()
+            )
+            print(f"\nBest {col.removeprefix('best_')} per fold:")
+            for _, row in summary.iterrows():
+                print(f"  {row['dataset']} / {row['classifier']} / {row['preprocessing']}: {row[col]}")
 
     if not questionary.confirm("Save results?", default=True).ask():
         print("Results not saved.")
@@ -205,6 +281,26 @@ def main():
     agg_path = RESULTS / f"results_aggregated_{ts}.csv"
     agg_df.to_csv(agg_path, index=False)
     print(f"Saved aggregated results to {agg_path.relative_to(ROOT)}")
+
+    audit_log = {
+        "timestamp": datetime.now().isoformat(),
+        "config": {
+            "n_folds": N_FOLDS,
+            "random_state": RANDOM_STATE,
+            "inner_cv_folds": _inner_cv.n_splits,
+            "classification_mode": "binary" if binary else "3-class",
+            "classifiers": {
+                name: str(clf) for name, clf in selected_classifiers
+            },
+            "preprocessing_variants": list(selected_preprocessing),
+            "datasets": list(selected_dataset_names),
+        },
+        "folds": all_audit,
+    }
+    audit_path = RESULTS / f"audit_{ts}.json"
+    with open(audit_path, "w") as f:
+        json.dump(audit_log, f, indent=2)
+    print(f"Saved audit log to {audit_path.relative_to(ROOT)}")
 
 
 if __name__ == "__main__":
