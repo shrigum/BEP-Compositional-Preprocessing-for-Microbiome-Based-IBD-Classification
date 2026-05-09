@@ -1,0 +1,3 @@
+-r requirements.txt
+matplotlib==3.10.8
+nbstripout==0.9.1
