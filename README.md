@@ -18,6 +18,46 @@ data/      Raw and cleaned datasets (not tracked by git - see Data section below
 
 Docker and Docker Desktop. All dependencies are managed inside the container.
 
+### Frozen dependencies
+
+Full dependency freeze from the Docker environment (`pip freeze` inside the container):
+
+```
+array-api-compat==1.14.0
+biom_format==2.1.17
+certifi==2026.4.22
+charset-normalizer==3.4.7
+click==8.3.3
+decorator==5.2.1
+deicode==0.2.4
+h5py==3.16.0
+idna==3.13
+iniconfig==2.3.0
+joblib==1.5.3
+natsort==8.4.0
+nose==1.3.7
+numpy==2.3.5
+packaging==26.2
+pandas==3.0.2
+patsy==1.0.2
+pluggy==1.6.0
+prompt_toolkit==3.0.52
+Pygments==2.20.0
+pytest==9.0.3
+python-dateutil==2.9.0.post0
+questionary==2.1.1
+requests==2.33.1
+scikit-bio==0.7.2
+scikit-learn==1.8.0
+scipy==1.17.1
+six==1.17.0
+statsmodels==0.14.6
+threadpoolctl==3.6.0
+tqdm==4.67.3
+urllib3==2.7.0
+wcwidth==0.7.0
+```
+
 ### Commands
 
 ```bash

@@ -1,9 +1,9 @@
 numpy==2.3.5
-scipy>=1.11
+scipy==1.17.1
 pandas==3.0.2
 scikit-learn==1.8.0
-scikit-bio
-deicode
+scikit-bio==0.7.2
+deicode==0.2.4
 tqdm==4.67.3
 questionary==2.1.1
-pytest
+pytest==9.0.3
