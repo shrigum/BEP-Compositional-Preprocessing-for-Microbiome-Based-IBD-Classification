@@ -1,3 +1,6 @@
--r requirements.txt
+numpy==2.3.5
+scipy>=1.11
+pandas==3.0.2
+scikit-learn==1.8.0
 matplotlib==3.10.8
 nbstripout==0.9.1
