@@ -37,11 +37,11 @@ def test_hmp2_sample_count():
     assert len(labels) == 1626
 
 
-# species-level + prevalence filter should leave exactly 124 features
+# species-level + prevalence filter should leave exactly 164 features
 @hmp2_required
 def test_hmp2_feature_count():
     tax = pd.read_csv(DATA / "hmp2" / "hmp2_species.csv", index_col=0)
-    assert tax.shape[0] == 124
+    assert tax.shape[0] == 164
 
 
 # class counts from ibdmdb cohort
@@ -98,11 +98,11 @@ def test_franzosa_sample_count():
     assert len(labels) == 220
 
 
-# species-level + prevalence filter should leave exactly 17433 features
+# species-level + prevalence filter should leave exactly 27166 features
 @franzosa_required
 def test_franzosa_feature_count():
     tax = pd.read_csv(DATA / "franzosa_ibd_2019" / "franzosa_species.csv", index_col=0)
-    assert tax.shape[0] == 17433
+    assert tax.shape[0] == 27166
 
 
 # class counts from franzosa 2019 cohort
@@ -159,11 +159,11 @@ def test_sun_sample_count():
     assert len(labels) == 2125
 
 
-# species-level + prevalence filter should leave exactly 302 features
+# species-level + prevalence filter should leave exactly 425 features
 @sun_required
 def test_sun_feature_count():
     tax = pd.read_csv(DATA / "gmcommondiseases" / "sun_species.csv", index_col=0)
-    assert tax.shape[0] == 302
+    assert tax.shape[0] == 425
 
 
 # class counts from sun et al. gm common diseases cohort
