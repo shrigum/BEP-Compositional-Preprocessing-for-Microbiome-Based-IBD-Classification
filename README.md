@@ -4,58 +4,27 @@ Stefan Maniu Secuiu - CSE3000 Research Project
 
 ## Overview
 
-This repository contains the code and results for a benchmark study comparing compositional data preprocessing methods (TSS, CLR, ILR, ALR, log, rarefaction, VST, etc.) across multiple classifiers (Random Forest, SVM, Elastic Net, MLP) on human gut microbiome data. The classification task is multi-class diagnosis: Crohn's disease (CD), ulcerative colitis (UC), and non-IBD/healthy controls.
+This repository contains the code and results for a benchmark study comparing compositional data preprocessing methods across multiple classifiers on human gut microbiome data. The classification task is IBD diagnosis: Crohn's disease (CD), ulcerative colitis (UC), and non-IBD controls - in both 3-class and binary (IBD vs nonIBD) modes.
 
 ## Repository structure
 
 ```
-scripts/   Python scripts for data preparation and analysis
-docs/      Output statistics and results
-data/      Raw and cleaned datasets (not tracked by git - see Data section below)
+scripts/     Python scripts for data preparation and evaluation
+notebooks/   Jupyter notebooks for data exploration and results visualization
+tests/       Unit and integration tests
+docs/        Output statistics and results
+data/        Raw and cleaned datasets (not tracked by git - see Data section below)
 ```
 
 ## Requirements
 
 Docker and Docker Desktop. All dependencies are managed inside the container.
 
-### Frozen dependencies
+For notebooks only, install the notebook requirements locally:
 
-Full dependency freeze from the Docker environment (`pip freeze` inside the container):
-
-```
-array-api-compat==1.14.0
-biom_format==2.1.17
-certifi==2026.4.22
-charset-normalizer==3.4.7
-click==8.3.3
-decorator==5.2.1
-deicode==0.2.4
-h5py==3.16.0
-idna==3.13
-iniconfig==2.3.0
-joblib==1.5.3
-natsort==8.4.0
-nose==1.3.7
-numpy==2.3.5
-packaging==26.2
-pandas==3.0.2
-patsy==1.0.2
-pluggy==1.6.0
-prompt_toolkit==3.0.52
-Pygments==2.20.0
-pytest==9.0.3
-python-dateutil==2.9.0.post0
-questionary==2.1.1
-requests==2.33.1
-scikit-bio==0.7.2
-scikit-learn==1.8.0
-scipy==1.17.1
-six==1.17.0
-statsmodels==0.14.6
-threadpoolctl==3.6.0
-tqdm==4.67.3
-urllib3==2.7.0
-wcwidth==0.7.0
+```bash
+pip install -r requirements-notebooks.txt
+nbstripout --install  # strips outputs before git commits
 ```
 
 ### Commands
@@ -88,7 +57,7 @@ Data is not committed to this repository. Download the three datasets manually a
 
 ### 1. HMP2 (IBDMDB)
 
-Source: [https://ibdmdb.org/](https://ibdmdb.org/) - Results page, HMP2 Metagenomics (MGX), week 2018.18, Merged Table tab.
+Source: [https://ibdmdb.org/](https://ibdmdb.org/) - Results page, HMP2 Metagenomics (MGX), week 2018.18, Merged Table tab. Accessed 2026-05-03.
 
 Download:
 
@@ -99,7 +68,7 @@ Place in: `data/hmp2/`
 
 ### 2. Sun et al. - GM common diseases
 
-Source: [https://github.com/yexianingyue/GM_common_diseases](https://github.com/yexianingyue/GM_common_diseases)
+Source: [https://github.com/yexianingyue/GM_common_diseases](https://github.com/yexianingyue/GM_common_diseases) Accessed 2026-05-03.
 
 Download from `data/` folder:
 
@@ -110,7 +79,7 @@ Place in: `data/gmcommondiseases/`
 
 ### 3. Franzosa IBD 2019
 
-Source: [https://github.com/borenstein-lab/microbiome-metabolome-curated-data](https://github.com/borenstein-lab/microbiome-metabolome-curated-data) - folder `data/processed_data/FRANZOSA_IBD_2019/`
+Source: [https://github.com/borenstein-lab/microbiome-metabolome-curated-data](https://github.com/borenstein-lab/microbiome-metabolome-curated-data) - folder `data/processed_data/FRANZOSA_IBD_2019/`. Accessed 2026-05-03.
 
 Download:
 
@@ -150,24 +119,72 @@ Output:
 
 ### Step 3 - Run evaluation
 
-Runs the full benchmark interactively. Prompts to select datasets, classifiers, and preprocessing variants, then runs nested cross-validation and prints results.
+Runs the full benchmark interactively. Prompts to select datasets, classifiers, preprocessing variants, and classification mode, then runs nested cross-validation and prints results.
 
 ```bash
 python scripts/evaluate.py
 ```
 
-Classifiers: dummy (majority baseline), random forest, elastic net logistic regression.
+**Classifiers:**
 
-Preprocessing variants: raw counts, TSS (total sum scaling).
+| Name              | Description                                                            |
+| ----------------- | ---------------------------------------------------------------------- |
+| `dummy`         | Majority-class baseline                                                |
+| `random_forest` | Random forest;`n_estimators` tuned over {100, 300, 500}              |
+| `elastic_net`   | Logistic regression (SAGA, L1 ratio 0.5);`C` tuned over {1, 10, 100} |
 
-Cross-validation: outer 5-fold `StratifiedGroupKFold` for evaluation, inner 5-fold `StratifiedGroupKFold` for elastic net hyperparameter tuning (`C` grid: 0.01, 0.1, 1, 10, 100). Folds are split at the subject level to prevent data leakage from repeated measures (HMP2 has multiple samples per patient).
+**Preprocessing variants:**
 
-Metrics: macro F1 (primary), per-class F1 (CD, UC, nonIBD).
+| Name               | Description                                                                      | Library                   |
+| ------------------ | -------------------------------------------------------------------------------- | ------------------------- |
+| `raw`            | No preprocessing                                                                 | —                        |
+| `tss`            | Total sum scaling (closure to [0, 1])                                            | scikit-bio                |
+| `tss_log`        | TSS followed by log(x + 1)                                                       | scikit-bio + numpy        |
+| `clr`            | Centered log-ratio (multiplicative zero replacement)                             | scikit-bio                |
+| `alr`            | Additive log-ratio (reference = highest mean abundance taxon, selected per fold) | scikit-bio                |
+| `ilr`            | Isometric log-ratio (multiplicative zero replacement)                            | scikit-bio                |
+| `arcsine_sqrt`   | Arcsine square root after TSS                                                    | scikit-bio + numpy        |
+| `zscore`         | Per-feature standardization                                                      | scikit-learn              |
+| `rclr`           | Robust CLR (non-zero entries only, no pseudocount)                               | deicode                   |
+| `rank`           | Per-sample rank transform, normalized to [0, 1]                                  | scipy                     |
+| `quantile`       | Quantile transform to uniform distribution                                       | scikit-learn              |
+| `rclr_quantile`  | rCLR followed by quantile transform                                              | deicode + scikit-learn    |
+| `rclr_zscore`    | rCLR followed by z-score                                                         | deicode + scikit-learn    |
+| `tss_log_zscore` | TSS + log(x+1) followed by z-score                                               | scikit-bio + scikit-learn |
 
-Output (saved on confirmation):
+**Classification modes:** 3-class (CD / UC / nonIBD) or binary (IBD vs nonIBD).
+
+**Cross-validation:** outer 5-fold `StratifiedGroupKFold` for evaluation, inner 5-fold `StratifiedGroupKFold` for hyperparameter tuning. Folds are split at the subject level to prevent data leakage from repeated measures (HMP2 has multiple samples per patient).
+
+**Metrics:** macro F1 (primary), per-class F1.
+
+**Output** (saved on confirmation):
 
 - `docs/results/results_per_fold_<timestamp>.csv`
 - `docs/results/results_aggregated_<timestamp>.csv`
+- `docs/results/audit_<timestamp>.json` (full fold-level audit log with confusion matrices and inner CV results)
+
+## Notebooks
+
+Notebooks require the notebook dependencies (`pip install -r requirements-notebooks.txt`) and the cleaned datasets to be prepared first (Step 1 above). Notebook outputs are stripped from git via `nbstripout`.
+
+| Notebook | Description |
+| --- | --- |
+| `01_data_overview.ipynb` | Dataset statistics, sparsity profiles, class balance |
+| `02_results.ipynb` | Heatmaps and strip plots of benchmark results |
+
+## Tests
+
+```bash
+make test
+# or
+docker compose run --rm benchmark python -m pytest tests/
+```
+
+| File | Description |
+| --- | --- |
+| `tests/test_preprocessing.py` | Unit tests for all preprocessing transforms |
+| `tests/test_integration.py` | End-to-end pipeline smoke tests |
 
 ## Datasets summary
 
@@ -176,3 +193,43 @@ Output (saved on confirmation):
 | HMP2              | 1,626   | 130      | 124     | 91.3%    | 750 | 459 | 429    |
 | Franzosa IBD 2019 | 220     | 220      | 17,433  | 85.3%    | 88  | 76  | 56     |
 | Sun et al.        | 2,125   | 2,125    | 302     | 95.0%    | 87  | 25  | 2,172  |
+
+## Frozen dependencies
+
+Full dependency freeze from the Docker environment (`pip freeze` inside the container):
+
+```
+array-api-compat==1.14.0
+biom_format==2.1.17
+certifi==2026.4.22
+charset-normalizer==3.4.7
+click==8.3.3
+decorator==5.2.1
+deicode==0.2.4
+h5py==3.16.0
+idna==3.13
+iniconfig==2.3.0
+joblib==1.5.3
+natsort==8.4.0
+nose==1.3.7
+numpy==2.3.5
+packaging==26.2
+pandas==3.0.2
+patsy==1.0.2
+pluggy==1.6.0
+prompt_toolkit==3.0.52
+Pygments==2.20.0
+pytest==9.0.3
+python-dateutil==2.9.0.post0
+questionary==2.1.1
+requests==2.33.1
+scikit-bio==0.7.2
+scikit-learn==1.8.0
+scipy==1.17.1
+six==1.17.0
+statsmodels==0.14.6
+threadpoolctl==3.6.0
+tqdm==4.67.3
+urllib3==2.7.0
+wcwidth==0.7.0
+```
