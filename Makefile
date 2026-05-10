@@ -1,3 +1,5 @@
+.PHONY: build test run prepare stats notebooks
+
 build:
 	docker compose build
 
@@ -12,3 +14,6 @@ prepare:
 
 stats:
 	docker compose run --rm benchmark python scripts/dataset_statistics.py
+
+notebooks:
+	docker compose up notebooks

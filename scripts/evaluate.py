@@ -195,7 +195,7 @@ def evaluate_dataset(
 def aggregate(df: pd.DataFrame) -> pd.DataFrame:
     metrics = [c for c in df.columns if c == "macro_f1" or c.startswith("f1_")]
     agg = (
-        df.groupby(["dataset", "classifier", "preprocessing"])[metrics]
+        df.groupby(["dataset", "classifier", "preprocessing"], sort=False)[metrics]
         .agg(["mean", "std"])
     )
     agg.columns = [f"{m}_{s}" for m, s in agg.columns]

@@ -1,8 +1,28 @@
 services:
   benchmark:
     build: .
+    image: cse3000:latest
     volumes:
       - ./data:/app/data
       - ./docs:/app/docs
     stdin_open: true
     tty: true
+
+  notebooks:
+    image: cse3000:latest
+    command: >
+      jupyter lab
+      --ip=0.0.0.0
+      --port=8888
+      --no-browser
+      --allow-root
+      --ServerApp.token=
+      --ServerApp.password=
+      --ServerApp.root_dir=/app
+    ports:
+      - "127.0.0.1:8888:8888"
+    volumes:
+      - ./notebooks:/app/notebooks
+      - ./scripts:/app/scripts
+      - ./data:/app/data
+      - ./docs:/app/docs
