@@ -13,13 +13,13 @@ from sklearn.linear_model import LogisticRegression
 from sklearn.model_selection import StratifiedGroupKFold, GridSearchCV
 from sklearn.metrics import f1_score, confusion_matrix
 from sklearn.pipeline import Pipeline
-from sklearn.preprocessing import FunctionTransformer, StandardScaler
+from sklearn.preprocessing import FunctionTransformer, StandardScaler, QuantileTransformer
 
 ROOT = Path(__file__).parent.parent
 sys.path.insert(0, str(ROOT / "scripts"))
 
 from dataset_statistics import load_hmp2, load_franzosa, load_sun
-from preprocessing import tss, clr, ilr, tss_log, arcsine_sqrt, alr
+from preprocessing import tss, tss_log, clr_transform, ilr_transform, arcsine_sqrt, rclr, rank_transform, ALRTransformer
 
 DOCS = ROOT / "docs"
 RESULTS = DOCS / "results"
@@ -61,18 +61,26 @@ CLASSIFIERS = [
 
 
 def build_pipeline(preprocessing_steps: list, clf) -> Pipeline:
-    return Pipeline(preprocessing_steps + [("clf", clone(clf))])
+    # avoid leaking train statistics into later folds from stateful QuantileTransformer and StandardScaler
+    cloned_steps = [(name, clone(step)) for name, step in preprocessing_steps]
+    return Pipeline(cloned_steps + [("clf", clone(clf))])
 
 
 PREPROCESSING_VARIANTS: dict[str, list] = {
     "raw": [],
     "tss": [("tss", FunctionTransformer(tss))],
     "tss_log": [("tss_log", FunctionTransformer(tss_log))],
-    "clr": [("clr", FunctionTransformer(clr))],
-    "ilr": [("ilr", FunctionTransformer(ilr))],
-    "alr": [("alr", FunctionTransformer(alr))],
+    "clr": [("clr", FunctionTransformer(clr_transform))],
+    "ilr": [("ilr", FunctionTransformer(ilr_transform))],
+    "alr": [("alr", ALRTransformer())],
     "arcsine_sqrt": [("arcsine_sqrt", FunctionTransformer(arcsine_sqrt))],
     "zscore": [("zscore", StandardScaler())],
+    "rclr": [("rclr", FunctionTransformer(rclr))],
+    "rank": [("rank", FunctionTransformer(rank_transform))],
+    "quantile": [("quantile", QuantileTransformer(output_distribution="uniform", random_state=RANDOM_STATE))],
+    "rclr_quantile": [("rclr", FunctionTransformer(rclr)), ("quantile", QuantileTransformer(output_distribution="uniform", random_state=RANDOM_STATE))],
+    "rclr_zscore": [("rclr", FunctionTransformer(rclr)), ("zscore", StandardScaler())],
+    "tss_log_zscore": [("tss_log", FunctionTransformer(tss_log)), ("zscore", StandardScaler())],
 }
 
 
