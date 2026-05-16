@@ -1,63 +1,53 @@
 import sys
 import json
+import warnings
+import subprocess
+import importlib.metadata
 import numpy as np
 import pandas as pd
 from pathlib import Path
 from datetime import datetime
+from collections import Counter
+from time import perf_counter
 from tqdm import tqdm
 import questionary
 from sklearn.base import clone
-from sklearn.dummy import DummyClassifier
-from sklearn.ensemble import RandomForestClassifier
-from sklearn.linear_model import LogisticRegression
-from sklearn.model_selection import StratifiedGroupKFold, GridSearchCV
 from sklearn.metrics import f1_score, confusion_matrix
+from sklearn.model_selection import StratifiedGroupKFold, GridSearchCV
 from sklearn.pipeline import Pipeline
-from sklearn.preprocessing import FunctionTransformer, StandardScaler, QuantileTransformer
 
 ROOT = Path(__file__).parent.parent
 sys.path.insert(0, str(ROOT / "scripts"))
 
+from classifiers import CLASSIFIERS
+from config import RANDOM_STATE, N_FOLDS, INNER_CV_FOLDS, inner_cv
 from dataset_statistics import load_hmp2, load_franzosa, load_sun
-from preprocessing import tss, tss_log, clr_transform, ilr_transform, arcsine_sqrt, rclr, rank_transform, ALRTransformer
+from preprocessing import PREPROCESSING_VARIANTS
 
 DOCS = ROOT / "docs"
 RESULTS = DOCS / "results"
 CLASSES_3 = ["CD", "UC", "nonIBD"]
 CLASSES_2 = ["IBD", "nonIBD"]
-N_FOLDS = 5
-RANDOM_STATE = 42
 
-_inner_cv = StratifiedGroupKFold(n_splits=5)
 
-CLASSIFIERS = [
-    ("dummy", DummyClassifier(strategy="most_frequent", random_state=RANDOM_STATE)),
-    (
-        "random_forest",
-        GridSearchCV(
-            RandomForestClassifier(random_state=RANDOM_STATE, n_jobs=-1),
-            param_grid={"n_estimators": [100, 300, 500]},
-            cv=_inner_cv,
-            scoring="f1_macro",
-            n_jobs=-1,
-            refit=True,
-        ),
-    ),
-    (
-        "elastic_net",
-        GridSearchCV(
-            LogisticRegression(
-                solver="saga", l1_ratio=0.5,
-                max_iter=10000, random_state=RANDOM_STATE,
-            ),
-            param_grid={"C": [1, 10, 100]},
-            cv=_inner_cv,
-            scoring="f1_macro",
-            n_jobs=-1,
-            refit=True,
-        ),
-    ),
-]
+def get_git_commit() -> str | None:
+    try:
+        return subprocess.check_output(
+            ["git", "rev-parse", "HEAD"], cwd=ROOT, stderr=subprocess.DEVNULL
+        ).decode().strip()
+    except Exception:
+        return None
+
+
+def get_package_versions() -> dict:
+    packages = ["scikit-learn", "numpy", "pandas", "scipy", "skbio", "deicode"]
+    versions = {}
+    for pkg in packages:
+        try:
+            versions[pkg] = importlib.metadata.version(pkg)
+        except importlib.metadata.PackageNotFoundError:
+            pass
+    return versions
 
 
 def build_pipeline(preprocessing_steps: list, clf) -> Pipeline:
@@ -65,23 +55,6 @@ def build_pipeline(preprocessing_steps: list, clf) -> Pipeline:
     cloned_steps = [(name, clone(step)) for name, step in preprocessing_steps]
     return Pipeline(cloned_steps + [("clf", clone(clf))])
 
-
-PREPROCESSING_VARIANTS: dict[str, list] = {
-    "raw": [],
-    "tss": [("tss", FunctionTransformer(tss))],
-    "tss_log": [("tss_log", FunctionTransformer(tss_log))],
-    "clr": [("clr", FunctionTransformer(clr_transform))],
-    "ilr": [("ilr", FunctionTransformer(ilr_transform))],
-    "alr": [("alr", ALRTransformer())],
-    "arcsine_sqrt": [("arcsine_sqrt", FunctionTransformer(arcsine_sqrt))],
-    "zscore": [("zscore", StandardScaler())],
-    "rclr": [("rclr", FunctionTransformer(rclr))],
-    "rank": [("rank", FunctionTransformer(rank_transform))],
-    "quantile": [("quantile", QuantileTransformer(output_distribution="uniform", random_state=RANDOM_STATE))],
-    "rclr_quantile": [("rclr", FunctionTransformer(rclr)), ("quantile", QuantileTransformer(output_distribution="uniform", random_state=RANDOM_STATE))],
-    "rclr_zscore": [("rclr", FunctionTransformer(rclr)), ("zscore", StandardScaler())],
-    "tss_log_zscore": [("tss_log", FunctionTransformer(tss_log)), ("zscore", StandardScaler())],
-}
 
 
 def evaluate_dataset(
@@ -124,15 +97,23 @@ def evaluate_dataset(
                 g_train = g[train_idx]
 
                 fit_params = {}
-                if clf_name in ("elastic_net", "random_forest"):
+                if isinstance(pipe.named_steps["clf"], GridSearchCV):
                     fit_params["clf__groups"] = g_train
 
+                t0 = perf_counter()
                 pipe.fit(X_train, y_train, **fit_params)
+                fit_duration = round(perf_counter() - t0, 3)
                 y_pred = pipe.predict(X_test)
+                preprocessor = pipe[:-1]
+                if preprocessor.steps:
+                    last_step = preprocessor.steps[-1][1]
+                    n_features = getattr(last_step, "n_features_out_", None) or preprocessor.transform(X_train).shape[1]
+                else:
+                    n_features = X_train.shape[1]
 
                 inner_cv_results = None
                 best_params = {}
-                if clf_name in ("elastic_net", "random_forest"):
+                if isinstance(pipe.named_steps["clf"], GridSearchCV):
                     gs = pipe.named_steps["clf"]
                     best_params = gs.best_params_
                     pbar.set_postfix(**best_params)
@@ -174,6 +155,8 @@ def evaluate_dataset(
                     "classifier": clf_name,
                     "preprocessing": preprocessing_name,
                     "fold": fold,
+                    "fit_duration_s": fit_duration,
+                    "n_features": int(n_features),
                     "split": {
                         "n_train": int(len(train_idx)),
                         "n_test": int(len(test_idx)),
@@ -240,16 +223,20 @@ def main():
 
     all_rows = []
     all_audit = []
-    for dataset_name, loader in tqdm(selected_datasets, desc="Datasets", unit="dataset"):
-        try:
-            tax, labels, groups = loader()
-        except FileNotFoundError as e:
-            print(f"\nSkipping {dataset_name}: {e}")
-            continue
-        for clf_name, clf in selected_classifiers:
-            rows, audit_entries = evaluate_dataset(dataset_name, tax, labels, groups, clf_name, clf, selected_preprocessing, binary=binary)
-            all_rows.extend(rows)
-            all_audit.extend(audit_entries)
+    run_start = perf_counter()
+    captured_warnings = []
+    with warnings.catch_warnings(record=True) as captured_warnings:
+        warnings.simplefilter("always")
+        for dataset_name, loader in tqdm(selected_datasets, desc="Datasets", unit="dataset"):
+            try:
+                tax, labels, groups = loader()
+            except FileNotFoundError as e:
+                print(f"\nSkipping {dataset_name}: {e}")
+                continue
+            for clf_name, clf in selected_classifiers:
+                rows, audit_entries = evaluate_dataset(dataset_name, tax, labels, groups, clf_name, clf, selected_preprocessing, binary=binary)
+                all_rows.extend(rows)
+                all_audit.extend(audit_entries)
 
     if not all_rows:
         print("\nNo datasets available. Nothing to evaluate.")
@@ -290,12 +277,24 @@ def main():
     agg_df.to_csv(agg_path, index=False)
     print(f"Saved aggregated results to {agg_path.relative_to(ROOT)}")
 
+    runtime_s = round(perf_counter() - run_start, 3)
+
+    warning_counts = Counter(
+        f"{w.category.__name__}: {str(w.message)}" for w in captured_warnings
+    )
+
     audit_log = {
         "timestamp": datetime.now().isoformat(),
+        "runtime_s": runtime_s,
+        "environment": {
+            "python_version": sys.version,
+            "git_commit": get_git_commit(),
+            "packages": get_package_versions(),
+        },
         "config": {
             "n_folds": N_FOLDS,
             "random_state": RANDOM_STATE,
-            "inner_cv_folds": _inner_cv.n_splits,
+            "inner_cv_folds": INNER_CV_FOLDS,
             "classification_mode": "binary" if binary else "3-class",
             "classifiers": {
                 name: str(clf) for name, clf in selected_classifiers
@@ -303,6 +302,7 @@ def main():
             "preprocessing_variants": list(selected_preprocessing),
             "datasets": list(selected_dataset_names),
         },
+        "warnings": [{"message": msg, "count": count} for msg, count in warning_counts.most_common()],
         "folds": all_audit,
     }
     audit_path = RESULTS / f"audit_{ts}.json"
