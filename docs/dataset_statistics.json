@@ -1,0 +1,35 @@
+[
+  {
+    "dataset": "HMP2",
+    "n_samples": 1626,
+    "n_features": 164,
+    "sparsity_pct": 71.57,
+    "mean_depth": 97.2,
+    "std_depth": 7.59,
+    "n_CD": 747,
+    "n_UC": 452,
+    "n_nonIBD": 427
+  },
+  {
+    "dataset": "Franzosa_IBD_2019",
+    "n_samples": 220,
+    "n_features": 27166,
+    "sparsity_pct": 72.09,
+    "mean_depth": 99.94,
+    "std_depth": 0.1,
+    "n_CD": 88,
+    "n_UC": 76,
+    "n_nonIBD": 56
+  },
+  {
+    "dataset": "Sun_et_al_GM_common_diseases",
+    "n_samples": 2125,
+    "n_features": 425,
+    "sparsity_pct": 72.37,
+    "mean_depth": 95.51,
+    "std_depth": 7.97,
+    "n_CD": 87,
+    "n_UC": 25,
+    "n_nonIBD": 2013
+  }
+]
