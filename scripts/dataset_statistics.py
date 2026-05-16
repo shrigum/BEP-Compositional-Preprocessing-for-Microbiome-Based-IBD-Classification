@@ -3,7 +3,8 @@ import numpy as np
 import json
 from pathlib import Path
 
-ROOT = Path(__file__).parent.parent
+from utils import ROOT, require_files
+
 DATA = ROOT / "data"
 DOCS = ROOT / "docs"
 DOCS.mkdir(exist_ok=True)
@@ -11,20 +12,11 @@ DOCS.mkdir(exist_ok=True)
 PREPARE_HINT = "Run `make prepare` first (and download the raw data per the README)."
 
 
-def _require_files(*paths: Path, hint: str = PREPARE_HINT) -> None:
-    missing = [p for p in paths if not p.exists()]
-    if missing:
-        msg = "missing required file(s):\n" + "\n".join(f"    - {p.relative_to(ROOT)}" for p in missing)
-        if hint:
-            msg += f"\n  {hint}"
-        raise FileNotFoundError(msg)
-
-
 def load_hmp2():
     tax_path = DATA / "hmp2" / "hmp2_species.csv"
     labels_path = DATA / "hmp2" / "hmp2_labels.csv"
     meta_path = DATA / "hmp2" / "hmp2_metadata_2018-08-20.csv"
-    _require_files(tax_path, labels_path, meta_path)
+    require_files(tax_path, labels_path, meta_path, hint=PREPARE_HINT)
 
     tax = pd.read_csv(tax_path, index_col=0).T
     labels = pd.read_csv(labels_path, index_col=0)["diagnosis"]
@@ -44,7 +36,7 @@ def load_hmp2():
 def load_franzosa():
     tax_path = DATA / "franzosa_ibd_2019" / "franzosa_species.csv"
     labels_path = DATA / "franzosa_ibd_2019" / "franzosa_labels.csv"
-    _require_files(tax_path, labels_path)
+    require_files(tax_path, labels_path, hint=PREPARE_HINT)
 
     tax = pd.read_csv(tax_path, index_col=0).T
     labels = pd.read_csv(labels_path, index_col=0)["diagnosis"]
@@ -56,7 +48,7 @@ def load_franzosa():
 def load_sun():
     tax_path = DATA / "gmcommondiseases" / "sun_species.csv"
     labels_path = DATA / "gmcommondiseases" / "sun_labels.csv"
-    _require_files(tax_path, labels_path)
+    require_files(tax_path, labels_path, hint=PREPARE_HINT)
 
     tax = pd.read_csv(tax_path, index_col=0).T
     labels = pd.read_csv(labels_path, index_col=0)["diagnosis"]
