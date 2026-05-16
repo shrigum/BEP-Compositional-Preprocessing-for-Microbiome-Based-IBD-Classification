@@ -7,6 +7,13 @@ services:
       - ./docs:/app/docs
     stdin_open: true
     tty: true
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: 1
+              capabilities: [gpu]
 
   notebooks:
     image: cse3000:latest
