@@ -1,8 +1,11 @@
 import numpy as np
 from scipy.stats import rankdata
 from sklearn.base import BaseEstimator, TransformerMixin
+from sklearn.preprocessing import FunctionTransformer, QuantileTransformer, StandardScaler
 from skbio.stats.composition import clr, alr, ilr, closure, multi_replace
 from deicode.preprocessing import rclr as _deicode_rclr
+
+from config import RANDOM_STATE
 
 
 def tss(X: np.ndarray) -> np.ndarray:
@@ -45,3 +48,21 @@ def rclr(X: np.ndarray) -> np.ndarray:
 def rank_transform(X: np.ndarray) -> np.ndarray:
     ranked = np.apply_along_axis(lambda r: rankdata(r, method="average"), axis=1, arr=X)
     return ranked / X.shape[1]
+
+
+PREPROCESSING_VARIANTS: dict[str, list] = {
+    "raw": [],
+    "tss": [("tss", FunctionTransformer(tss))],
+    "tss_log": [("tss_log", FunctionTransformer(tss_log))],
+    "clr": [("clr", FunctionTransformer(clr_transform))],
+    "ilr": [("ilr", FunctionTransformer(ilr_transform))],
+    "alr": [("alr", ALRTransformer())],
+    "arcsine_sqrt": [("arcsine_sqrt", FunctionTransformer(arcsine_sqrt))],
+    "zscore": [("zscore", StandardScaler())],
+    "rclr": [("rclr", FunctionTransformer(rclr))],
+    "rank": [("rank", FunctionTransformer(rank_transform))],
+    "quantile": [("quantile", QuantileTransformer(output_distribution="uniform", random_state=RANDOM_STATE))],
+    "rclr_quantile": [("rclr", FunctionTransformer(rclr)), ("quantile", QuantileTransformer(output_distribution="uniform", random_state=RANDOM_STATE))],
+    "rclr_zscore": [("rclr", FunctionTransformer(rclr)), ("zscore", StandardScaler())],
+    "tss_log_zscore": [("tss_log", FunctionTransformer(tss_log)), ("zscore", StandardScaler())],
+}
