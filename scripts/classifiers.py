@@ -5,6 +5,7 @@ from sklearn.model_selection import GridSearchCV
 from sklearn.neural_network import MLPClassifier
 from sklearn.svm import SVC
 from tabpfn import TabPFNClassifier
+from xgboost import XGBClassifier
 
 from config import RANDOM_STATE, inner_cv
 
@@ -68,6 +69,20 @@ CLASSIFIERS = [
             },
             cv=inner_cv,
             scoring="f1_macro",
+            refit=True,
+        ),
+    ),
+    (
+        "xgboost",
+        GridSearchCV(
+            XGBClassifier(
+                random_state=RANDOM_STATE, n_jobs=-1,
+                eval_metric="mlogloss", verbosity=0, tree_method="hist",
+            ),
+            param_grid={"n_estimators": [100, 300, 500], "max_depth": [3, 6], "learning_rate": [0.05, 0.1]},
+            cv=inner_cv,
+            scoring="f1_macro",
+            n_jobs=-1,
             refit=True,
         ),
     ),

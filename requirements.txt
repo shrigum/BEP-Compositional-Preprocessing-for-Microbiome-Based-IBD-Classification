@@ -9,5 +9,6 @@ questionary==2.1.1
 pytest==9.0.3
 matplotlib==3.10.8
 tabpfn
+xgboost
 jupyterlab
 nbstripout==0.9.1
