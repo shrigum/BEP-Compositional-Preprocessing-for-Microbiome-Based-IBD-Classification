@@ -39,7 +39,7 @@ CLASSIFIERS = [
     (
         "svm_linear",
         GridSearchCV(
-            SVC(kernel="linear", random_state=RANDOM_STATE, class_weight="balanced"),
+            SVC(kernel="linear", random_state=RANDOM_STATE, class_weight="balanced", probability=True),
             param_grid={"C": [0.01, 0.1, 1, 10]},
             cv=inner_cv,
             scoring="f1_macro",
@@ -50,7 +50,7 @@ CLASSIFIERS = [
     (
         "svm_rbf",
         GridSearchCV(
-            SVC(kernel="rbf", random_state=RANDOM_STATE, class_weight="balanced"),
+            SVC(kernel="rbf", random_state=RANDOM_STATE, class_weight="balanced", probability=True),
             param_grid={"C": [0.1, 1, 10], "gamma": ["scale", "auto"]},
             cv=inner_cv,
             scoring="f1_macro",

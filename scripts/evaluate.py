@@ -12,7 +12,7 @@ from time import perf_counter
 from tqdm import tqdm
 import questionary
 from sklearn.base import clone
-from sklearn.metrics import f1_score, confusion_matrix
+from sklearn.metrics import f1_score, confusion_matrix, roc_auc_score
 from sklearn.model_selection import StratifiedGroupKFold, GridSearchCV
 from sklearn.pipeline import Pipeline
 
@@ -104,6 +104,14 @@ def evaluate_dataset(
                 pipe.fit(X_train, y_train, **fit_params)
                 fit_duration = round(perf_counter() - t0, 3)
                 y_pred = pipe.predict(X_test)
+                auroc = None
+                if binary:
+                    try:
+                        y_prob = pipe.predict_proba(X_test)
+                        ibd_idx = label_encoder["IBD"]
+                        auroc = round(roc_auc_score(y_test, y_prob[:, ibd_idx]), 4)
+                    except (AttributeError, NotImplementedError):
+                        pass
                 preprocessor = pipe[:-1]
                 if preprocessor.steps:
                     last_step = preprocessor.steps[-1][1]
@@ -146,6 +154,8 @@ def evaluate_dataset(
                 }
                 for i, cls in enumerate(classes):
                     row[f"f1_{cls}"] = round(per_class_f1[i], 4)
+                if auroc is not None:
+                    row["auroc"] = auroc
                 for k, v in best_params.items():
                     row[f"best_{k}"] = v
                 rows.append(row)
@@ -165,7 +175,7 @@ def evaluate_dataset(
                     },
                     "best_params": best_params,
                     "inner_cv_results": inner_cv_results,
-                    "metrics": {"macro_f1": macro_f1, **{f"f1_{classes[i]}": round(per_class_f1[i], 4) for i in range(n_classes)}},
+                    "metrics": {"macro_f1": macro_f1, **{f"f1_{classes[i]}": round(per_class_f1[i], 4) for i in range(n_classes)}, **({"auroc": auroc} if auroc is not None else {})},
                     "confusion_matrix": {
                         "labels": classes,
                         "matrix": cm.tolist(),
@@ -176,7 +186,7 @@ def evaluate_dataset(
 
 
 def aggregate(df: pd.DataFrame) -> pd.DataFrame:
-    metrics = [c for c in df.columns if c == "macro_f1" or c.startswith("f1_")]
+    metrics = [c for c in df.columns if c in ("macro_f1", "auroc") or c.startswith("f1_")]
     agg = (
         df.groupby(["dataset", "classifier", "preprocessing"], sort=False)[metrics]
         .agg(["mean", "std"])
