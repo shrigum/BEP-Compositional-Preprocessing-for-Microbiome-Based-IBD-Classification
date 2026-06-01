@@ -27,7 +27,8 @@ CLASSIFIERS = [
         GridSearchCV(
             LogisticRegression(
                 solver="saga", l1_ratio=0.5,
-                max_iter=10000, random_state=RANDOM_STATE, class_weight="balanced",
+                max_iter=5000, tol=1e-3,
+                random_state=RANDOM_STATE, class_weight="balanced",
             ),
             param_grid={"C": [1, 10, 100]},
             cv=inner_cv,
@@ -79,7 +80,7 @@ CLASSIFIERS = [
                 random_state=RANDOM_STATE, n_jobs=-1,
                 eval_metric="mlogloss", verbosity=0, tree_method="hist",
             ),
-            param_grid={"n_estimators": [100, 300, 500], "max_depth": [3, 6], "learning_rate": [0.05, 0.1]},
+            param_grid={"n_estimators": [100, 300], "max_depth": [3], "learning_rate": [0.05, 0.1]},
             cv=inner_cv,
             scoring="f1_macro",
             n_jobs=-1,
