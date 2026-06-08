@@ -57,8 +57,8 @@ def run_analysis(df: pd.DataFrame, classifier: str) -> pd.DataFrame:
 
 
 def main():
-    per_fold_files = sorted(RESULTS.glob("results_per_fold_*.csv"))
-    checkpoint_files = sorted(f for f in RESULTS.glob("checkpoint_*.csv") if ".manifest." not in f.name)
+    per_fold_files = sorted(RESULTS.glob("*/results_per_fold_*.csv")) + sorted(RESULTS.glob("results_per_fold_*.csv"))
+    checkpoint_files = sorted(f for f in list(RESULTS.glob("*/checkpoint_*.csv")) + list(RESULTS.glob("checkpoint_*.csv")) if ".manifest." not in f.name)
     all_files = per_fold_files + checkpoint_files
     if not all_files:
         print("No per-fold or checkpoint result files found in docs/results/.")
@@ -66,12 +66,14 @@ def main():
 
     selected_file = questionary.select(
         "Select results file:",
-        choices=[f.name for f in all_files],
+        choices=[str(f.relative_to(RESULTS)) for f in all_files],
     ).ask()
     if not selected_file:
         return
 
-    df = pd.read_csv(RESULTS / selected_file)
+    selected_path = RESULTS / selected_file
+    df = pd.read_csv(selected_path)
+    out_dir = selected_path.parent
     mode = detect_mode(df)
     print(f"  Detected mode: {mode}")
 
@@ -112,7 +114,7 @@ def main():
     if questionary.confirm("Save results?", default=True).ask():
         from datetime import datetime
         ts = datetime.now().strftime("%d%m%Y_%H%M")
-        out_path = RESULTS / f"statistical_analysis_{ts}.csv"
+        out_path = out_dir / f"statistical_analysis_{ts}.csv"
         combined.to_csv(out_path, index=False)
         print(f"\nSaved to {out_path.relative_to(ROOT)}")
 

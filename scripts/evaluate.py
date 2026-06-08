@@ -2,6 +2,7 @@ import sys
 import json
 import argparse
 import warnings
+import tracemalloc
 import subprocess
 import importlib.metadata
 import numpy as np
@@ -58,6 +59,50 @@ def build_pipeline(preprocessing_steps: list, clf) -> Pipeline:
 
 
 
+def extract_feature_importance(clf_step, feature_names: list[str], class_names: list[str]) -> dict | None:
+    """Extract feature importances or coefficients from the fitted classifier step.
+    Returns None for classifiers that don't expose weights (MLP, SVM-RBF, TabPFN).
+    Returns None when feature count doesn't match (e.g. ILR reduces dimensionality).
+    """
+    estimator = clf_step.best_estimator_ if isinstance(clf_step, GridSearchCV) else clf_step
+
+    if hasattr(estimator, "feature_importances_"):
+        fi = estimator.feature_importances_
+        if len(fi) != len(feature_names):
+            return None
+        return {
+            "type": "feature_importances",
+            "scores": dict(zip(feature_names, [round(float(v), 6) for v in fi])),
+        }
+
+    if hasattr(estimator, "coef_"):
+        coef = estimator.coef_
+        if coef.ndim == 1:
+            coef = coef[np.newaxis, :]
+        if coef.shape[1] != len(feature_names):
+            return None
+        # For multiclass SVC (OvO), coef_ has n_pairs rows, not n_classes.
+        # Label rows by pair (e.g. "CD_vs_UC") to avoid mislabelling.
+        n_classes = len(class_names)
+        if coef.shape[0] == n_classes:
+            row_labels = class_names
+        else:
+            from itertools import combinations
+            row_labels = [f"{a}_vs_{b}" for a, b in combinations(class_names, 2)]
+            if coef.shape[0] != len(row_labels):
+                row_labels = [f"row_{i}" for i in range(coef.shape[0])]
+        return {
+            "type": "coef",
+            "row_labels": row_labels,
+            "coef": {
+                label: dict(zip(feature_names, [round(float(v), 6) for v in coef[i]]))
+                for i, label in enumerate(row_labels)
+            },
+        }
+
+    return None
+
+
 def evaluate_dataset(
     name: str,
     tax: pd.DataFrame,
@@ -71,8 +116,11 @@ def evaluate_dataset(
     checkpoint_columns: list[str] | None = None,
     completed: set | None = None,
     verbose: bool = False,
-) -> tuple[list[dict], list[dict]]:
+    audit_path: Path | None = None,
+    importance_path: Path | None = None,
+) -> tuple[list[dict], list[dict], list[dict], list[str]]:
     X = tax.values
+    feature_names = list(tax.columns)
     y_raw = labels.values
     g = groups.values
 
@@ -89,6 +137,8 @@ def evaluate_dataset(
 
     rows = []
     audit_entries = []
+    importance_rows = []
+    global_warnings = []
 
     variants = {k: v for k, v in PREPROCESSING_VARIANTS.items() if k in selected_preprocessing}
     total = len(variants) * N_FOLDS * N_REPEATS
@@ -106,34 +156,82 @@ def evaluate_dataset(
                     y_train, y_test = y_enc[train_idx], y_enc[test_idx]
                     g_train = g[train_idx]
 
-                    fit_params = {}
-                    if isinstance(pipe.named_steps["clf"], GridSearchCV):
-                        fit_params["clf__groups"] = g_train
+                    # per-fold warning capture + memory tracking
+                    if not tracemalloc.is_tracing():
+                        tracemalloc.start()
+                    with warnings.catch_warnings(record=True) as fold_w:
+                        warnings.simplefilter("always")
 
-                    t0 = perf_counter()
-                    pipe.fit(X_train, y_train, **fit_params)
-                    fit_duration = round(perf_counter() - t0, 3)
-                    y_pred = pipe.predict(X_test)
+                        # preprocessing timing
+                        preprocessor = pipe[:-1]
+                        clf_step = pipe.named_steps["clf"]
+                        t0 = perf_counter()
+                        if preprocessor.steps:
+                            preprocessor.fit(X_train, y_train)
+                            X_train_t = preprocessor.transform(X_train)
+                            X_test_t  = preprocessor.transform(X_test)
+                        else:
+                            X_train_t, X_test_t = X_train, X_test
+                        preprocess_duration = round(perf_counter() - t0, 3)
+
+                        # classifier timing
+                        t1 = perf_counter()
+                        if isinstance(clf_step, GridSearchCV):
+                            clf_step.fit(X_train_t, y_train, groups=g_train)
+                        else:
+                            clf_step.fit(X_train_t, y_train)
+                        clf_duration = round(perf_counter() - t1, 3)
+
+                        _, peak_bytes = tracemalloc.get_traced_memory()
+                    tracemalloc.stop()
+                    peak_mb = round(peak_bytes / 1024 / 1024, 2)
+
+                    fold_warnings = [
+                        f"{w.category.__name__}: {str(w.message)}"
+                        for w in fold_w
+                        if w.category.__name__ not in ("UserWarning",) or "sklearn.utils.parallel" not in str(w.message)
+                    ]
+
+                    y_pred = clf_step.predict(X_test_t)
                     auroc = None
                     if binary:
                         try:
-                            y_prob = pipe.predict_proba(X_test)
+                            y_prob = clf_step.predict_proba(X_test_t)
                             ibd_idx = label_encoder["IBD"]
                             auroc = round(roc_auc_score(y_test, y_prob[:, ibd_idx]), 4)
                         except (AttributeError, NotImplementedError):
                             pass
-                    preprocessor = pipe[:-1]
+
                     if preprocessor.steps:
                         last_step = preprocessor.steps[-1][1]
-                        n_features = getattr(last_step, "n_features_out_", None) or preprocessor.transform(X_train).shape[1]
+                        n_features = getattr(last_step, "n_features_out_", None) or X_train_t.shape[1]
                     else:
                         n_features = X_train.shape[1]
 
+                    # ALR reference taxon
+                    alr_ref_taxon = None
+                    for _, step in preprocessor.steps:
+                        if hasattr(step, "ref_idx_"):
+                            alr_ref_taxon = feature_names[step.ref_idx_]
+
+                    # GPU usage (TabPFN reports device)
+                    device_used = None
+                    estimator = clf_step.best_estimator_ if isinstance(clf_step, GridSearchCV) else clf_step
+                    if hasattr(estimator, "device_"):
+                        device_used = str(estimator.device_)
+                    elif hasattr(estimator, "device"):
+                        try:
+                            device_used = str(estimator.device)
+                        except Exception:
+                            pass
+
                     inner_cv_results = None
                     best_params = {}
-                    if isinstance(pipe.named_steps["clf"], GridSearchCV):
-                        gs = pipe.named_steps["clf"]
+                    best_inner_cv_score = None
+                    if isinstance(clf_step, GridSearchCV):
+                        gs = clf_step
                         best_params = gs.best_params_
+                        best_inner_cv_score = round(float(gs.best_score_), 6)
                         pbar.set_postfix(**best_params)
                         cv_df = pd.DataFrame(gs.cv_results_)
                         inner_cv_results = [
@@ -175,30 +273,61 @@ def evaluate_dataset(
                     if checkpoint_path is not None and checkpoint_columns is not None:
                         pd.DataFrame([row], columns=checkpoint_columns).to_csv(checkpoint_path, mode="a", header=not checkpoint_path.exists(), index=False)
 
-                    audit_entries.append({
+                    fi = extract_feature_importance(clf_step, feature_names, classes)
+                    if fi is not None:
+                        fi_entry = {
+                            "dataset": name,
+                            "classifier": clf_name,
+                            "preprocessing": preprocessing_name,
+                            "repeat": repeat,
+                            "fold": fold,
+                            **fi,
+                        }
+                        importance_rows.append(fi_entry)
+                        if importance_path is not None:
+                            with open(importance_path, "a", encoding="utf-8") as ipf:
+                                ipf.write(json.dumps(fi_entry) + "\n")
+
+                    audit_entry = {
                         "dataset": name,
                         "classifier": clf_name,
                         "preprocessing": preprocessing_name,
                         "repeat": repeat,
                         "fold": fold,
-                        "fit_duration_s": fit_duration,
+                        "random_seed": RANDOM_STATE + repeat,
+                        "timing": {
+                            "preprocess_s": preprocess_duration,
+                            "clf_fit_s": clf_duration,
+                            "total_s": round(preprocess_duration + clf_duration, 3),
+                        },
+                        "peak_memory_mb": peak_mb,
+                        "device": device_used,
                         "n_features": int(n_features),
+                        "alr_ref_taxon": alr_ref_taxon,
                         "split": {
                             "n_train": int(len(train_idx)),
                             "n_test": int(len(test_idx)),
                             "train_class_counts": {classes[i]: int((y_enc[train_idx] == i).sum()) for i in range(n_classes)},
                             "test_class_counts": {classes[i]: int((y_enc[test_idx] == i).sum()) for i in range(n_classes)},
+                            "train_sample_ids": list(tax.index[train_idx]),
+                            "test_sample_ids": list(tax.index[test_idx]),
                         },
                         "best_params": best_params,
+                        "best_inner_cv_score": best_inner_cv_score,
                         "inner_cv_results": inner_cv_results,
+                        "convergence_warnings": fold_warnings,
                         "metrics": {"macro_f1": macro_f1, **{f"f1_{classes[i]}": round(per_class_f1[i], 4) for i in range(n_classes)}, **({"auroc": auroc} if auroc is not None else {})},
                         "confusion_matrix": {
                             "labels": classes,
                             "matrix": cm.tolist(),
                         },
-                    })
+                    }
+                    audit_entries.append(audit_entry)
+                    if audit_path is not None:
+                        with open(audit_path, "a", encoding="utf-8") as af:
+                            af.write(json.dumps(audit_entry) + "\n")
 
-    return rows, audit_entries
+    return rows, audit_entries, importance_rows, global_warnings
 
 
 def build_manifest(dataset_names: list[str], clf_names: list[str], preprocessing: list[str]) -> set:
@@ -237,14 +366,17 @@ def main():
     RESULTS.mkdir(parents=True, exist_ok=True)
 
     # ask about resuming first — if resuming, skip all selection prompts
-    existing_checkpoints = sorted(f for f in RESULTS.glob("checkpoint_*.csv") if ".manifest." not in f.name)
+    existing_checkpoints = sorted(
+        f for f in list(RESULTS.glob("checkpoint_*.csv")) + list(RESULTS.glob("*/checkpoint_*.csv"))
+        if ".manifest." not in f.name
+    )
     completed: set = set()
     binary = False
 
     if existing_checkpoints:
         resume = questionary.select(
             "Resume from a previous run or start fresh?",
-            choices=["Start fresh"] + [f.name for f in existing_checkpoints],
+            choices=["Start fresh"] + [str(f.relative_to(RESULTS)) for f in existing_checkpoints],
         ).ask()
     else:
         resume = "Start fresh"
@@ -252,6 +384,7 @@ def main():
     if resume and resume != "Start fresh":
         checkpoint_path = RESULTS / resume
         ts = checkpoint_path.stem.replace("checkpoint_", "")
+        run_dir = checkpoint_path.parent
         manifest_path = checkpoint_path.with_suffix(".manifest.csv")
         if not manifest_path.exists():
             print(f"  Manifest not found for {resume}, cannot resume.")
@@ -302,7 +435,9 @@ def main():
 
         binary = classification_mode.startswith("binary")
         ts = datetime.now().strftime("%d%m%Y_%H%M")
-        checkpoint_path = RESULTS / f"checkpoint_{ts}.csv"
+        run_dir = RESULTS / ts
+        run_dir.mkdir(parents=True, exist_ok=True)
+        checkpoint_path = run_dir / f"checkpoint_{ts}.csv"
         manifest = build_manifest(selected_dataset_names, selected_clf_names, selected_preprocessing)
         manifest_path = checkpoint_path.with_suffix(".manifest.csv")
         pd.DataFrame(list(manifest), columns=["dataset", "classifier", "preprocessing", "repeat", "fold"]).to_csv(manifest_path, index=False)
@@ -328,25 +463,27 @@ def main():
 
     all_rows = []
     all_audit = []
+    all_importance = []
+    all_global_warnings = []
+    audit_jsonl_path = run_dir / f"audit_{ts}.jsonl"
+    importance_jsonl_path = run_dir / f"feature_importance_{ts}.jsonl"
     run_start = perf_counter()
-    captured_warnings = []
-    with warnings.catch_warnings(record=True) as captured_warnings:
-        warnings.simplefilter("always")
-        warnings.filterwarnings("ignore", message=".*sklearn.utils.parallel.delayed.*", category=UserWarning)
-        for dataset_name, loader in tqdm(selected_datasets, desc="Datasets", unit="dataset"):
-            try:
-                tax, labels, groups = loader()
-            except FileNotFoundError as e:
-                print(f"\nSkipping {dataset_name}: {e}")
-                continue
-            for clf_name, clf in selected_classifiers:
-                rows, audit_entries = evaluate_dataset(
-                    dataset_name, tax, labels, groups, clf_name, clf, selected_preprocessing,
-                    binary=binary, checkpoint_path=checkpoint_path, checkpoint_columns=checkpoint_columns,
-                    completed=completed, verbose=verbose,
-                )
-                all_rows.extend(rows)
-                all_audit.extend(audit_entries)
+    for dataset_name, loader in tqdm(selected_datasets, desc="Datasets", unit="dataset"):
+        try:
+            tax, labels, groups = loader()
+        except FileNotFoundError as e:
+            print(f"\nSkipping {dataset_name}: {e}")
+            continue
+        for clf_name, clf in selected_classifiers:
+            rows, audit_entries, importance_rows, global_warnings = evaluate_dataset(
+                dataset_name, tax, labels, groups, clf_name, clf, selected_preprocessing,
+                binary=binary, checkpoint_path=checkpoint_path, checkpoint_columns=checkpoint_columns,
+                completed=completed, verbose=verbose, audit_path=audit_jsonl_path, importance_path=importance_jsonl_path,
+            )
+            all_rows.extend(rows)
+            all_audit.extend(audit_entries)
+            all_importance.extend(importance_rows)
+            all_global_warnings.extend(global_warnings)
 
     # merge newly computed rows with any resumed rows from checkpoint
     if checkpoint_path.exists():
@@ -390,19 +527,29 @@ def main():
         print("Results not saved.")
         return
 
-    per_fold_path = RESULTS / f"results_per_fold_{ts}.csv"
+    run_dir.mkdir(parents=True, exist_ok=True)
+
+    per_fold_path = run_dir / f"results_per_fold_{ts}.csv"
     per_fold_df.to_csv(per_fold_path, index=False)
     print(f"Saved per-fold results to {per_fold_path.relative_to(ROOT)}")
 
-    agg_path = RESULTS / f"results_aggregated_{ts}.csv"
+    agg_path = run_dir / f"results_aggregated_{ts}.csv"
     agg_df.to_csv(agg_path, index=False)
     print(f"Saved aggregated results to {agg_path.relative_to(ROOT)}")
 
+    if importance_jsonl_path.exists():
+        all_importance_complete = [json.loads(l) for l in importance_jsonl_path.read_text(encoding="utf-8").splitlines() if l.strip()]
+    else:
+        all_importance_complete = all_importance
+    if all_importance_complete:
+        importance_path = run_dir / f"feature_importance_{ts}.json"
+        with open(importance_path, "w") as f:
+            json.dump(all_importance_complete, f, indent=2)
+        print(f"Saved feature importances to {importance_path.relative_to(ROOT)}")
+
     runtime_s = round(perf_counter() - run_start, 3)
 
-    warning_counts = Counter(
-        f"{w.category.__name__}: {str(w.message)}" for w in captured_warnings
-    )
+    warning_counts = Counter(all_global_warnings)
 
     audit_log = {
         "timestamp": datetime.now().isoformat(),
@@ -427,10 +574,11 @@ def main():
         "warnings": [{"message": msg, "count": count} for msg, count in warning_counts.most_common()],
         "folds": all_audit,
     }
-    audit_path = RESULTS / f"audit_{ts}.json"
+    audit_path = run_dir / f"audit_{ts}.json"
     with open(audit_path, "w") as f:
         json.dump(audit_log, f, indent=2)
     print(f"Saved audit log to {audit_path.relative_to(ROOT)}")
+    print(f"Incremental audit (JSONL) at {audit_jsonl_path.relative_to(ROOT)}")
 
 
 if __name__ == "__main__":
