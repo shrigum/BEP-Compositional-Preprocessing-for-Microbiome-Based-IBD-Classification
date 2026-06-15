@@ -50,6 +50,10 @@ def rank_transform(X: np.ndarray) -> np.ndarray:
     return ranked / X.shape[1]
 
 
+def presence(X: np.ndarray) -> np.ndarray:
+    return (X > 0).astype(float)
+
+
 PREPROCESSING_VARIANTS: dict[str, list] = {
     "raw": [],
     "tss": [("tss", FunctionTransformer(tss))],
@@ -65,4 +69,5 @@ PREPROCESSING_VARIANTS: dict[str, list] = {
     "rclr_quantile": [("rclr", FunctionTransformer(rclr)), ("quantile", QuantileTransformer(output_distribution="uniform", random_state=RANDOM_STATE))],
     "rclr_zscore": [("rclr", FunctionTransformer(rclr)), ("zscore", StandardScaler())],
     "tss_log_zscore": [("tss_log", FunctionTransformer(tss_log)), ("zscore", StandardScaler())],
+    "presence": [("presence", FunctionTransformer(presence))],
 }

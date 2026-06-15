@@ -1,19 +1,19 @@
-# Comparing Compositional Data Preprocessing Methods for Microbiome Machine Learning Tasks
+# Comparing Compositional Data Preprocessing Methods for Microbiome Machine Learning
 
-Stefan Maniu Secuiu - CSE3000 Research Project
+Stefan Maniu Secuiu — CSE3000 Research Project, TU Delft
 
 ## Overview
 
-This repository contains the code and results for a benchmark study comparing compositional data preprocessing methods across multiple classifiers on human gut microbiome data. The classification task is IBD diagnosis: Crohn's disease (CD), ulcerative colitis (UC), and non-IBD controls - in both 3-class and binary (IBD vs nonIBD) modes.
+Benchmark study comparing 15 compositional and distributional preprocessing methods across 8 classifiers on the HMP2 gut metagenomics dataset. The classification task is 3-class IBD diagnosis: Crohn's disease (CD), ulcerative colitis (UC), and non-IBD controls. Evaluation uses repeated nested 5×5 cross-validation stratified by subject (25 outer folds per combination), with macro-averaged F1 as the primary metric.
 
 ## Repository structure
 
 ```
-scripts/     Python scripts for data preparation and evaluation
-notebooks/   Jupyter notebooks for data exploration and results visualization
+scripts/     Python scripts for data preparation, evaluation, and statistical analysis
+notebooks/   Jupyter notebooks for results visualisation and feature space analysis
 tests/       Unit and integration tests
-docs/        Output statistics and results
-data/        Raw and cleaned datasets (not tracked by git - see Data section below)
+docs/        Output results, statistics, and figures
+data/        Raw and cleaned dataset (not tracked by git — see Data section)
 ```
 
 ## Requirements
@@ -27,89 +27,70 @@ pip install -r requirements-notebooks.txt
 nbstripout --install  # strips outputs before git commits
 ```
 
-### Commands
-
-```bash
-make build    # build the Docker image
-make test     # run the test suite
-make run      # run evaluate.py interactively
-make prepare  # run prepare_datasets.py
-make stats    # run dataset_statistics.py
-```
-
 On Windows, install `make` via:
 
 ```powershell
 winget install GnuWin32.Make
 ```
 
-Alternatively, run the raw Docker commands directly:
+## Commands
+
+```bash
+make build    # build the Docker image
+make prepare  # prepare the cleaned dataset from raw files
+make stats    # compute dataset statistics
+make run      # run the full evaluation (interactive)
+make analyse  # run pairwise statistical analysis on results
+make test     # run the test suite
+```
+
+Alternatively, run Docker commands directly:
 
 ```bash
 docker compose build
-docker compose run --rm benchmark python -m pytest tests/
+docker compose run --rm benchmark python scripts/prepare_datasets.py
+docker compose run --rm benchmark python scripts/dataset_statistics.py
 docker compose run --rm benchmark
+docker compose run --rm benchmark python scripts/statistical_analysis.py
+docker compose run --rm benchmark python -m pytest tests/
 ```
 
 ## Data
 
-Data is not committed to this repository. Download the three datasets manually and place them as described below.
+Data is not committed to this repository. Download the HMP2 dataset manually and place files as described below.
 
-### 1. HMP2 (IBDMDB)
+### HMP2 (IBDMDB)
 
-Source: [https://ibdmdb.org/](https://ibdmdb.org/) - Results page, HMP2 Metagenomics (MGX), week 2018.18, Merged Table tab. Accessed 2026-05-03.
+Source: [https://ibdmdb.org/](https://ibdmdb.org/) — Results page, HMP2 Metagenomics (MGX), week 2018.18, Merged Table tab. Accessed 2026-05-03.
 
 Download:
 
 - `taxonomic_profiles_3.tsv.gz` → extract and rename to `hmp2_mgx_taxonomy.tsv`
 - `HMP2 Metadata` button → save as `hmp2_metadata_2018-08-20.csv`
 
-Place in: `data/hmp2/`
+Place both files in: `data/hmp2/`
 
-### 2. Sun et al. - GM common diseases
+## Workflow
 
-Source: [https://github.com/yexianingyue/GM_common_diseases](https://github.com/yexianingyue/GM_common_diseases) Accessed 2026-05-03.
+### Step 1 — Prepare cleaned dataset
 
-Download from `data/` folder:
-
-- `mpa4_species.profile`
-- `sample.group`
-
-Place in: `data/gmcommondiseases/`
-
-### 3. Franzosa IBD 2019
-
-Source: [https://github.com/borenstein-lab/microbiome-metabolome-curated-data](https://github.com/borenstein-lab/microbiome-metabolome-curated-data) - folder `data/processed_data/FRANZOSA_IBD_2019/`. Accessed 2026-05-03.
-
-Download:
-
-- `species.tsv`
-- `metadata.tsv`
-
-Place in: `data/franzosa_ibd_2019/`
-
-## Data Analysis
-
-### Step 1 - Prepare cleaned datasets
-
-Filters each dataset to species-level features only, unifies class labels (CD / UC / nonIBD), and saves cleaned files alongside the raw data.
+Filters to species-level features, unifies class labels (CD / UC / nonIBD), and saves cleaned files alongside the raw data.
 
 ```bash
-python scripts/prepare_datasets.py
+make prepare
 ```
 
 Output:
 
-- `data/hmp2/hmp2_species.csv` + `hmp2_labels.csv`
-- `data/franzosa_ibd_2019/franzosa_species.csv` + `franzosa_labels.csv`
-- `data/gmcommondiseases/sun_species.csv` + `sun_labels.csv`
+- `data/hmp2/hmp2_species.csv`
+- `data/hmp2/hmp2_labels.csv`
 
-### Step 2 - Compute dataset statistics
+### Step 2 — Compute dataset statistics
 
-Computes sample count, feature count, sparsity, sequencing depth, and class distribution per dataset.
+Computes sample count, feature count, sparsity, sequencing depth, and class distribution.
 
 ```bash
-python scripts/dataset_statistics.py
+make stats
 ```
 
 Output:
@@ -117,86 +98,108 @@ Output:
 - `docs/dataset_statistics.csv`
 - `docs/dataset_statistics.json`
 
-### Step 3 - Run evaluation
+### Step 3 — Run evaluation
 
-Runs the full benchmark interactively. Prompts to select datasets, classifiers, preprocessing variants, and classification mode, then runs nested cross-validation and prints results.
+Runs the full benchmark interactively. Prompts to select classifiers and preprocessing variants, then runs repeated nested cross-validation and saves results.
 
 ```bash
-python scripts/evaluate.py
+make run
 ```
 
-**Classifiers:**
+Output (saved on confirmation):
 
-| Name              | Description                                                            |
-| ----------------- | ---------------------------------------------------------------------- |
-| `dummy`         | Majority-class baseline                                                |
-| `random_forest` | Random forest;`n_estimators` tuned over {100, 300, 500}              |
-| `elastic_net`   | Logistic regression (SAGA, L1 ratio 0.5);`C` tuned over {1, 10, 100} |
+- `docs/results/results_per_fold_<timestamp>.csv` — per-fold macro F1 and per-class F1
+- `docs/results/results_aggregated_<timestamp>.csv` — mean and std across 25 outer folds
+- `docs/results/audit_<timestamp>.json` — full fold-level audit log with confusion matrices and inner CV results
 
-**Preprocessing variants:**
+To run with verbose output:
 
-| Name               | Description                                                                      | Library                   |
-| ------------------ | -------------------------------------------------------------------------------- | ------------------------- |
-| `raw`            | No preprocessing                                                                 | —                        |
-| `tss`            | Total sum scaling (closure to [0, 1])                                            | scikit-bio                |
-| `tss_log`        | TSS followed by log(x + 1)                                                       | scikit-bio + numpy        |
-| `clr`            | Centered log-ratio (multiplicative zero replacement)                             | scikit-bio                |
-| `alr`            | Additive log-ratio (reference = highest mean abundance taxon, selected per fold) | scikit-bio                |
-| `ilr`            | Isometric log-ratio (multiplicative zero replacement)                            | scikit-bio                |
-| `arcsine_sqrt`   | Arcsine square root after TSS                                                    | scikit-bio + numpy        |
-| `zscore`         | Per-feature standardization                                                      | scikit-learn              |
-| `rclr`           | Robust CLR (non-zero entries only, no pseudocount)                               | deicode                   |
-| `rank`           | Per-sample rank transform, normalized to [0, 1]                                  | scipy                     |
-| `quantile`       | Quantile transform to uniform distribution                                       | scikit-learn              |
-| `rclr_quantile`  | rCLR followed by quantile transform                                              | deicode + scikit-learn    |
-| `rclr_zscore`    | rCLR followed by z-score                                                         | deicode + scikit-learn    |
-| `tss_log_zscore` | TSS + log(x+1) followed by z-score                                               | scikit-bio + scikit-learn |
+```bash
+make run-verbose
+```
 
-**Classification modes:** 3-class (CD / UC / nonIBD) or binary (IBD vs nonIBD).
+### Step 4 — Statistical analysis
 
-**Cross-validation:** outer 5-fold `StratifiedGroupKFold` for evaluation, inner 5-fold `StratifiedGroupKFold` for hyperparameter tuning. Folds are split at the subject level to prevent data leakage from repeated measures (HMP2 has multiple samples per patient).
+Runs pairwise Wilcoxon signed-rank tests on the 25 per-fold F1 scores for each preprocessing pair, with Benjamini-Hochberg FDR correction (α = 0.05). Prompts to select a results file and classifiers to analyse.
 
-**Metrics:** macro F1 (primary), per-class F1.
+```bash
+make analyse
+```
 
-**Output** (saved on confirmation):
+Output:
 
-- `docs/results/results_per_fold_<timestamp>.csv`
-- `docs/results/results_aggregated_<timestamp>.csv`
-- `docs/results/audit_<timestamp>.json` (full fold-level audit log with confusion matrices and inner CV results)
+- `docs/results/statistical_analysis_<timestamp>.csv`
+
+## Dataset
+
+| Dataset | Samples | Subjects | Species | Sparsity | CD  | UC  | nonIBD |
+| ------- | ------- | -------- | ------- | -------- | --- | --- | ------ |
+| HMP2    | 1,626   | 132      | 578     | 91.3%    | 750 | 459 | 417    |
+
+Multiple longitudinal samples per subject; cross-validation folds are split at the subject level to prevent data leakage.
+
+## Classifiers
+
+| Name            | Description                                                                   |
+| --------------- | ----------------------------------------------------------------------------- |
+| `dummy`         | Majority-class baseline                                                       |
+| `random_forest` | Random Forest; `n_estimators` tuned over {100, 300, 500}                     |
+| `svm_linear`    | SVM linear kernel; `C` tuned over {0.01, 0.1, 1, 10}                        |
+| `svm_rbf`       | SVM RBF kernel; `C` tuned over {0.1, 1, 10}, `gamma` over {scale, auto}     |
+| `elastic_net`   | Logistic regression (SAGA, L1+L2, l1_ratio=0.5); `C` tuned over {1, 10, 100}|
+| `mlp`           | MLP; hidden size, `alpha`, and learning rate tuned via grid search            |
+| `xgboost`       | XGBoost; `n_estimators` over {100, 300}, `learning_rate` over {0.05, 0.1}   |
+| `tabpfn`        | TabPFN (in-context learning, no hyperparameter tuning)                        |
+
+All classifiers use `class_weight="balanced"` where supported. Hyperparameter tuning uses inner 5-fold `StratifiedGroupKFold` with macro F1 scoring.
+
+## Preprocessing variants
+
+| Name              | Description                                                   | Family               |
+| ----------------- | ------------------------------------------------------------- | -------------------- |
+| `raw`             | No preprocessing                                              | Normalization        |
+| `tss`             | Total sum scaling (closure to [0, 1])                         | Normalization        |
+| `tss_log`         | TSS followed by log(x + 1)                                    | Normalization        |
+| `arcsine_sqrt`    | Arcsine square root after TSS                                 | Normalization        |
+| `rank`            | Per-sample rank transform, normalized to [0, 1]               | Distribution-shaping |
+| `quantile`        | Quantile transform to uniform distribution                    | Distribution-shaping |
+| `zscore`          | Per-feature z-score standardization                           | Distribution-shaping |
+| `clr`             | Centered log-ratio (multiplicative zero replacement, δ=1/p²)  | Compositional        |
+| `ilr`             | Isometric log-ratio (multiplicative zero replacement)         | Compositional        |
+| `alr`             | Additive log-ratio (reference = highest mean-abundance taxon) | Compositional        |
+| `rclr`            | Robust CLR via DEICODE (non-zero entries only, no pseudocount)| Compositional        |
+| `rclr_quantile`   | rCLR followed by quantile transform                           | Chained              |
+| `rclr_zscore`     | rCLR followed by z-score                                      | Chained              |
+| `tss_log_zscore`  | TSS + log(x+1) followed by z-score                            | Chained              |
+| `presence`        | Binary detection encoding (1 if detected, 0 otherwise)        | Binary               |
 
 ## Notebooks
 
-Notebooks require the notebook dependencies (`pip install -r requirements-notebooks.txt`) and the cleaned datasets to be prepared first (Step 1 above). Notebook outputs are stripped from git via `nbstripout`.
+Notebooks require `pip install -r requirements-notebooks.txt` and the cleaned dataset (Step 1).
 
-| Notebook | Description |
-| --- | --- |
-| `01_data_overview.ipynb` | Dataset statistics, sparsity profiles, class balance |
-| `02_results.ipynb` | Heatmaps and strip plots of benchmark results |
+| Notebook                  | Description                                                         |
+| ------------------------- | ------------------------------------------------------------------- |
+| `01_data_overview.ipynb`  | Dataset statistics, sparsity profiles, class balance                |
+| `02_results.ipynb`        | F1 heatmaps, preprocessing sensitivity, significant pairs plots, preprocessing family bars |
+| `03_feature_space.ipynb`  | PCA projections of the feature space under each preprocessing variant |
+| `04_feature_importance.ipynb` | Feature importance rank correlation across preprocessing pairs   |
+
+Notebook outputs are stripped from git via `nbstripout`.
 
 ## Tests
 
 ```bash
 make test
-# or
-docker compose run --rm benchmark python -m pytest tests/
 ```
 
-| File | Description |
-| --- | --- |
+| File                          | Description                              |
+| ----------------------------- | ---------------------------------------- |
 | `tests/test_preprocessing.py` | Unit tests for all preprocessing transforms |
-| `tests/test_integration.py` | End-to-end pipeline smoke tests |
+| `tests/test_integration.py`   | End-to-end pipeline smoke tests          |
 
-## Datasets summary
+## Dependencies
 
-| Dataset           | Samples | Subjects | Species | Sparsity | CD  | UC  | nonIBD |
-| ----------------- | ------- | -------- | ------- | -------- | --- | --- | ------ |
-| HMP2              | 1,626   | 130      | 124     | 91.3%    | 750 | 459 | 429    |
-| Franzosa IBD 2019 | 220     | 220      | 17,433  | 85.3%    | 88  | 76  | 56     |
-| Sun et al.        | 2,125   | 2,125    | 302     | 95.0%    | 87  | 25  | 2,172  |
-
-## Frozen dependencies
-
-Full dependency freeze from the Docker environment (`pip freeze` inside the container):
+Full dependency freeze from the Docker environment:
 
 ```
 array-api-compat==1.14.0

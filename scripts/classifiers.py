@@ -5,6 +5,7 @@ from sklearn.model_selection import GridSearchCV
 from sklearn.neural_network import MLPClassifier
 from sklearn.svm import SVC
 from tabpfn import TabPFNClassifier
+from xgboost import XGBClassifier
 
 from config import RANDOM_STATE, inner_cv
 
@@ -26,7 +27,8 @@ CLASSIFIERS = [
         GridSearchCV(
             LogisticRegression(
                 solver="saga", l1_ratio=0.5,
-                max_iter=10000, random_state=RANDOM_STATE, class_weight="balanced",
+                max_iter=5000, tol=1e-3,
+                random_state=RANDOM_STATE, class_weight="balanced",
             ),
             param_grid={"C": [1, 10, 100]},
             cv=inner_cv,
@@ -38,7 +40,7 @@ CLASSIFIERS = [
     (
         "svm_linear",
         GridSearchCV(
-            SVC(kernel="linear", random_state=RANDOM_STATE, class_weight="balanced"),
+            SVC(kernel="linear", random_state=RANDOM_STATE, class_weight="balanced", probability=True),
             param_grid={"C": [0.01, 0.1, 1, 10]},
             cv=inner_cv,
             scoring="f1_macro",
@@ -49,7 +51,7 @@ CLASSIFIERS = [
     (
         "svm_rbf",
         GridSearchCV(
-            SVC(kernel="rbf", random_state=RANDOM_STATE, class_weight="balanced"),
+            SVC(kernel="rbf", random_state=RANDOM_STATE, class_weight="balanced", probability=True),
             param_grid={"C": [0.1, 1, 10], "gamma": ["scale", "auto"]},
             cv=inner_cv,
             scoring="f1_macro",
@@ -68,6 +70,20 @@ CLASSIFIERS = [
             },
             cv=inner_cv,
             scoring="f1_macro",
+            refit=True,
+        ),
+    ),
+    (
+        "xgboost",
+        GridSearchCV(
+            XGBClassifier(
+                random_state=RANDOM_STATE, n_jobs=-1,
+                eval_metric="mlogloss", verbosity=0, tree_method="hist",
+            ),
+            param_grid={"n_estimators": [100, 300], "max_depth": [3], "learning_rate": [0.05, 0.1]},
+            cv=inner_cv,
+            scoring="f1_macro",
+            n_jobs=-1,
             refit=True,
         ),
     ),
